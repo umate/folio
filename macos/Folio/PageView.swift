@@ -121,14 +121,30 @@ final class PageTextView: NSTextView {
 /// Rounds the corners of background fills (inline code, highlights) and fits them to the text height.
 final class PageLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int, forCharacterRange charRange: NSRange, color: NSColor) {
+        guard let tc = textContainers.first, let storage = textStorage, storage.length > 0 else { return }
         color.setFill()
-        let size = (textStorage?.attribute(.font, at: charRange.location, effectiveRange: nil) as? NSFont)?.pointSize ?? 14
+        // AppKit's rects span whole line fragments, paragraph spacing included, and the spacing comes as separate
+        // slivers. Each rect is moved onto its line's text instead, and the pieces of one line are merged.
+        let origin = tc.textView?.textContainerOrigin ?? .zero
+        var bands: [CGFloat: NSRect] = [:]
         for i in 0..<rectCount {
-            let line = rectArray[i]
-            let h = min(line.height, size * 1.5)
-            let r = NSRect(x: line.minX, y: line.midY - h / 2 + size * 0.06, width: line.width, height: h)
-            NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
+            let rect = rectArray[i].offsetBy(dx: -origin.x, dy: -origin.y) // container coordinates
+            // One rect can span several lines; give each line it covers its own band.
+            enumerateLineFragments(forGlyphRange: glyphRange(forBoundingRect: rect, in: tc)) { fragment, _, _, line, _ in
+                guard fragment.intersection(rect).height > fragment.height * 0.4 else { return } // not just its spacing
+                // The line's text (its last glyph before the newline), not a list marker or checkbox.
+                let g = max(line.location, NSMaxRange(line) - 2)
+                let c = self.characterIndexForGlyph(at: g)
+                let font = storage.attribute(.font, at: c, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 14)
+                let shift = storage.attribute(.baselineOffset, at: c, effectiveRange: nil) as? CGFloat ?? 0
+                let baseline = origin.y + fragment.minY + self.location(forGlyphAt: g).y - shift
+                let h = font.pointSize * 1.45
+                let mid = baseline - (font.ascender + font.descender) / 2
+                let band = NSRect(x: rect.minX + origin.x, y: mid - h / 2, width: rect.width, height: h)
+                bands[fragment.minY] = bands[fragment.minY].map { $0.union(band) } ?? band
+            }
         }
+        for r in bands.values { NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill() }
     }
 }
 

@@ -11,6 +11,7 @@ final class SnapshotTests: XCTestCase {
 
     override func setUp() async throws {
         try FileManager.default.createDirectory(at: Self.out, withIntermediateDirectories: true)
+        ReviewStore.directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) // not your real reviews
         Prefs.shared.theme = .ink
         Prefs.shared.zoom = 1
     }
@@ -41,6 +42,18 @@ final class SnapshotTests: XCTestCase {
         let glyph = lm.glyphIndex(for: NSPoint(x: 10, y: clip.bounds.minY + 120 - lastPage!.textContainerOrigin.y), in: lastPage!.textContainer!)
         let line = text.substring(with: text.lineRange(for: NSRange(location: lm.characterIndexForGlyph(at: glyph), length: 0)))
         XCTAssertTrue(line.hasPrefix("## Tables"), "top of Source view: \(line)")
+    }
+
+    /// A selection across lists and task items sits on the text, one band per line.
+    func testSelection() async throws {
+        let url = Self.repo.appendingPathComponent("docs/samples/markdown-reference.md")
+        try await snapshot(url, "selection", appearance: .aqua) { model in
+            let text = model.textView!.string as NSString
+            let start = text.range(of: "a bar to see").location
+            let end = text.range(of: "Export to PDF")
+            model.textView!.setSelectedRange(NSRange(location: start, length: end.upperBound - start))
+            model.textView!.scrollRangeToVisible(NSRange(location: start, length: 0))
+        }
     }
 
     private var lastPage: PageTextView?
