@@ -6,6 +6,8 @@ extension NSAttributedString.Key {
     static let folioCopy = NSAttributedString.Key("folioCopy")
     /// Index of a `<details>` block; marks its summary row, which toggles it.
     static let folioDetails = NSAttributedString.Key("folioDetails")
+    /// UTF-16 offset in the source file of the run's first character, so selections map back to source text.
+    static let folioSrc = NSAttributedString.Key("folioSrc")
 }
 
 /// One bar in the progress rail: a heading or a top-level block of body content.
@@ -94,6 +96,8 @@ final class Renderer {
     private var notes: [String: String] = [:]
     private var noteOrder: [String] = []
     private var equations = 0
+    private var sourceLineStarts: [Int] = []  // UTF-16 offset of each line of the file
+    private var bodyLines: [Substring] = []    // the parsed (preprocessed) body, for converting cmark's UTF-8 columns
 
     init(palette: Palette, zoom: CGFloat, baseURL: URL?, expanded: Set<Int> = []) {
         self.expanded = expanded
@@ -106,6 +110,12 @@ final class Renderer {
         let fm = FrontMatter(source)
         lineOffset = fm.lineOffset
         let (body, defs) = Self.preprocess(String(fm.body))
+        bodyLines = body.split(separator: "\n", omittingEmptySubsequences: false)
+        var start = 0
+        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            sourceLineStarts.append(start)
+            start += line.utf16.count + 1
+        }
         notes = defs
         let doc = Document(parsing: body)
         let words = fm.body.split(whereSeparator: { $0.isWhitespace }).count
@@ -437,10 +447,15 @@ final class Renderer {
             $0.headIndent = ctx.indent + gutter
             $0.lineBreakMode = .byCharWrapping
         }
+        // Fenced code starts on the line after the fence.
+        let first = (c.range?.lowerBound.line ?? 0) + (bodyLines.indices.contains((c.range?.lowerBound.line ?? 0) - 1)
+            && bodyLines[(c.range?.lowerBound.line ?? 1) - 1].trimmingCharacters(in: .whitespaces).hasPrefix("```") ? 1 : 0)
         for (i, line) in lines.enumerated() {
             baseline = baselineOffset(codeStyle, lineHeight: 1.6)
             let row = NSMutableAttributedString(string: "\(i + 1)\t", attributes: attrs(numStyle))
-            row.append(Highlighter.highlight(line, language: c.language, base: attrs(codeStyle), pal: pal))
+            var base = attrs(codeStyle)
+            if let src = sourceOffset(SourceLocation(line: first + i, column: 1, source: nil)) { base[.folioSrc] = src }
+            row.append(Highlighter.highlight(line, language: c.language, base: base, pal: pal))
             appendParagraph(style: ps, row, ctx: inner)
         }
         setLastParagraphSpacing(0) // the block margin spaces it
@@ -674,7 +689,7 @@ final class Renderer {
         func walk(_ m: Markup, _ s: Style) {
             switch m {
             case let t as Markdown.Text:
-                result.append(textRuns(t.string, s))
+                result.append(textRuns(t.string, s, src: sourceOffset(t.range?.lowerBound)))
             case let e as Emphasis:
                 var s = s; s.italic.toggle()
                 for c in e.children { walk(c, s) }
@@ -696,6 +711,7 @@ final class Renderer {
                     a[.backgroundColor] = pal.codebg
                     result.append(NSAttributedString(string: "\u{2009}", attributes: attrs(s)))
                 }
+                if let start = sourceOffset(c.range?.lowerBound) { a[.folioSrc] = start + 1 } // past the backtick
                 result.append(NSAttributedString(string: c.code, attributes: a))
                 if codeInline { result.append(NSAttributedString(string: "\u{2009}", attributes: attrs(s))) }
             case let l as Link:
@@ -786,15 +802,21 @@ final class Renderer {
     }
 
     /// Plain text, plus the inline extras cmark doesn't know: ==highlight== and footnote markers [^id].
-    private func textRuns(_ text: String, _ s: Style) -> NSAttributedString {
+    private func textRuns(_ text: String, _ s: Style, src: Int? = nil) -> NSAttributedString {
         let result = NSMutableAttributedString()
         var rest = Substring(text)
+        // Attributes for a piece of `text` starting at `index`, tagged with its source offset.
+        func tagged(_ a: [NSAttributedString.Key: Any], _ index: String.Index) -> [NSAttributedString.Key: Any] {
+            var a = a
+            if let src { a[.folioSrc] = src + text.utf16.distance(from: text.startIndex, to: index) }
+            return a
+        }
         while let m = rest.firstMatch(of: /==([^=]+)==|\[\^([^\]\s]+)\]/) {
-            result.append(NSAttributedString(string: String(rest[..<m.range.lowerBound]), attributes: attrs(s)))
+            result.append(NSAttributedString(string: String(rest[..<m.range.lowerBound]), attributes: tagged(attrs(s), rest.startIndex)))
             if let hl = m.1 {
                 var a = attrs(s)
                 a[.backgroundColor] = pal.hilite
-                result.append(NSAttributedString(string: String(hl), attributes: a))
+                result.append(NSAttributedString(string: String(hl), attributes: tagged(a, hl.startIndex)))
             } else if let id = m.2.map(String.init), let note = notes[id] {
                 if !noteOrder.contains(id) { noteOrder.append(id) }
                 var k = s; k.family = .sans; k.size = s.size * 0.62; k.color = pal.accent; k.italic = false; k.weight = 500
@@ -807,8 +829,25 @@ final class Renderer {
             }
             rest = rest[m.range.upperBound...]
         }
-        result.append(NSAttributedString(string: String(rest), attributes: attrs(s)))
+        result.append(NSAttributedString(string: String(rest), attributes: tagged(attrs(s), rest.startIndex)))
         return result
+    }
+
+    // MARK: Source offsets
+
+    /// The source offset of a cmark location (1-based line, UTF-8 column) in the body.
+    private func sourceOffset(_ loc: SourceLocation?) -> Int? {
+        guard let loc, bodyLines.indices.contains(loc.line - 1), sourceLineStarts.indices.contains(loc.line - 1 + lineOffset) else { return nil }
+        let prefix = bodyLines[loc.line - 1].utf8.prefix(max(0, loc.column - 1))
+        return sourceLineStarts[loc.line - 1 + lineOffset] + String(decoding: prefix, as: UTF8.self).utf16.count
+    }
+
+    /// The source offset of character `i` of rendered text, if it came from the source.
+    static func sourceOffset(_ text: NSAttributedString, at i: Int) -> Int? {
+        guard i >= 0, i < text.length else { return nil }
+        var run = NSRange()
+        guard let base = text.attribute(.folioSrc, at: i, longestEffectiveRange: &run, in: NSRange(location: 0, length: text.length)) as? Int else { return nil }
+        return base + i - run.location
     }
 
     // MARK: Attributes
