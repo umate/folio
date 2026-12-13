@@ -16,3 +16,17 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(Renderer.ordinal(4, depth: 2), "iv")
     }
 }
+
+final class MathTests: XCTestCase {
+    func testInlineMathRenders() throws {
+        let r = try XCTUnwrap(MathRender.image("E = mc^2", size: 17, color: .black, display: false))
+        XCTAssertGreaterThan(r.image.size.width, 20)
+        XCTAssertGreaterThan(r.descent, 0)
+    }
+
+    func testPreprocessKeepsLinesAndConvertsMath() {
+        let (out, notes) = Renderer.preprocess("a $x^2$ b\n$$\n\\int\n$$\n[^1]: note\n`$HOME`")
+        XCTAssertEqual(out, "a `$x^2$` b\n```math\n\\int\n```\n\n`$HOME`")
+        XCTAssertEqual(notes, ["1": "note"])
+    }
+}

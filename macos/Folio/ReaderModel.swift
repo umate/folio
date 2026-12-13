@@ -24,6 +24,8 @@ final class ReaderModel: ObservableObject {
     private var renderKey = ""
     private var shownMode: Mode = .read  // what the text view shows, which lags `mode` until `apply`
     private var idle: Task<Void, Never>?
+    private var expanded: Set<Int> = []
+    private var lastStyle: (Palette, Bool, ThemeName, Double)?
 
     init(text: String, url: URL?) {
         source = text
@@ -34,7 +36,8 @@ final class ReaderModel: ObservableObject {
 
     /// Re-renders when the text, theme, zoom or mode changed, keeping the same passage on screen.
     func apply(palette: Palette, dark: Bool, theme: ThemeName, zoom: Double) {
-        let key = "\(source.hashValue)|\(theme)|\(dark)|\(zoom)|\(mode)"
+        lastStyle = (palette, dark, theme, zoom)
+        let key = "\(source.hashValue)|\(theme)|\(dark)|\(zoom)|\(mode)|\(expanded.sorted())"
         guard key != renderKey, let tv = textView else { return }
         let anchor = topSourceLine()
         renderKey = key
@@ -43,7 +46,7 @@ final class ReaderModel: ObservableObject {
         let z = CGFloat(zoom)
         let text: NSAttributedString
         if mode == .read {
-            let r = Renderer(palette: palette, zoom: z, baseURL: url).render(source, modified: modificationDate)
+            let r = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded).render(source, modified: modificationDate)
             result = r
             text = r.text
             tv.columnWidth = Renderer.column * z
@@ -181,6 +184,11 @@ final class ReaderModel: ObservableObject {
     }
 
     // MARK: Actions
+
+    func toggleDetails(_ index: Int) {
+        if expanded.remove(index) == nil { expanded.insert(index) }
+        if let (p, d, t, z) = lastStyle { apply(palette: p, dark: d, theme: t, zoom: z) }
+    }
 
     func copyCode(_ index: Int) {
         guard let r = result, r.codeBlocks.indices.contains(index) else { return }

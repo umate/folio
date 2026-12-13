@@ -4,6 +4,8 @@ import Markdown
 extension NSAttributedString.Key {
     /// Index into `RenderResult.codeBlocks`; marks a code block's Copy button.
     static let folioCopy = NSAttributedString.Key("folioCopy")
+    /// Index of a `<details>` block; marks its summary row, which toggles it.
+    static let folioDetails = NSAttributedString.Key("folioDetails")
 }
 
 /// One bar in the progress rail: a heading or a top-level block of body content.
@@ -86,8 +88,15 @@ final class Renderer {
     private var lastHeading = ""
     private var lineOffset = 0
     private var baseline: CGFloat = 0
+    private let expanded: Set<Int>
+    private var detailsCount = 0
+    private var hiding = false           // inside a collapsed <details>
+    private var notes: [String: String] = [:]
+    private var noteOrder: [String] = []
+    private var equations = 0
 
-    init(palette: Palette, zoom: CGFloat, baseURL: URL?) {
+    init(palette: Palette, zoom: CGFloat, baseURL: URL?, expanded: Set<Int> = []) {
+        self.expanded = expanded
         pal = palette
         z = zoom
         self.baseURL = baseURL
@@ -96,7 +105,9 @@ final class Renderer {
     func render(_ source: String, modified: Date?) -> RenderResult {
         let fm = FrontMatter(source)
         lineOffset = fm.lineOffset
-        let doc = Document(parsing: String(fm.body))
+        let (body, defs) = Self.preprocess(String(fm.body))
+        notes = defs
+        let doc = Document(parsing: body)
         let words = fm.body.split(whereSeparator: { $0.isWhitespace }).count
 
         var blocks = Array(doc.blockChildren)
@@ -119,6 +130,7 @@ final class Renderer {
             }
         }
         for b in blocks { block(b, Ctx()) }
+        footnotes()
         trimTrailingNewline()
         return RenderResult(text: out, rail: rail, codeBlocks: codeBlocks, words: words)
     }
@@ -127,6 +139,10 @@ final class Renderer {
 
     private func block(_ m: Markup, _ ctx: Ctx) {
         let top = ctx.listDepth == 0 && ctx.blocks.isEmpty
+        if hiding {
+            if (m as? HTMLBlock)?.rawHTML.range(of: "</details>", options: .caseInsensitive) != nil { hiding = false }
+            return
+        }
         switch m {
         case let h as Heading:
             lastHeading = h.plainText
@@ -139,6 +155,8 @@ final class Renderer {
             top ? railMark(l, isHeading: false, level: 0) { list(l, ordered: true, ctx) } : list(l, ordered: true, ctx)
         case let q as BlockQuote:
             top ? railMark(q, isHeading: false, level: 0) { quote(q, ctx) } : quote(q, ctx)
+        case let c as CodeBlock where c.language?.lowercased() == "math":
+            top ? railMark(c, isHeading: false, level: 0) { displayMath(c.code, ctx) } : displayMath(c.code, ctx)
         case let c as CodeBlock:
             top ? railMark(c, isHeading: false, level: 0) { code(c, ctx) } : code(c, ctx)
         case let t as Table:
@@ -148,6 +166,10 @@ final class Renderer {
             var ps = paragraph(s, lineHeight: 1.2, before: 14, after: 24, ctx: ctx)
             ps = with(ps) { $0.alignment = .center }
             appendParagraph(style: ps, NSAttributedString(string: "⁂", attributes: attrs(s)), ctx: ctx)
+        case let html as HTMLBlock where html.rawHTML.range(of: "<details", options: .caseInsensitive) != nil:
+            railMark(html, isHeading: false, level: 0) { details(html, ctx) }
+        case let html as HTMLBlock where html.rawHTML.range(of: #"^\s*</(details|summary)>\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil:
+            break
         case let html as HTMLBlock:
             let s = Style(family: .mono, size: 13, color: pal.mute)
             appendParagraph(style: paragraph(s, lineHeight: 1.5, after: 12, ctx: ctx), NSAttributedString(string: html.rawHTML.trimmingCharacters(in: .newlines), attributes: attrs(s)), ctx: ctx)
@@ -182,7 +204,11 @@ final class Renderer {
             if h.level > 4 { s.color = pal.mute }
             ps = paragraph(s, lineHeight: 1.4, before: 14, after: 8, ctx: ctx)
         }
-        appendParagraph(style: ps, inlines(h, s), ctx: ctx)
+        let text = NSMutableAttributedString(attributedString: inlines(h, s))
+        if s.uppercase, text.string.uppercased().utf16.count == text.length {
+            text.mutableString.setString(text.string.uppercased())
+        }
+        appendParagraph(style: ps, text, ctx: ctx)
     }
 
     private var bodyStyle: Style { Style(color: pal.body) }
@@ -191,6 +217,11 @@ final class Renderer {
         // A paragraph that is only an image becomes a figure.
         if p.childCount == 1, let img = p.child(at: 0) as? Markdown.Image {
             figure(img, ctx)
+            return
+        }
+        // A paragraph that is only $$…$$ is display math.
+        if p.childCount == 1, let c = p.child(at: 0) as? InlineCode, c.code.hasPrefix("$$"), c.code.hasSuffix("$$"), c.code.count > 4 {
+            displayMath(String(c.code.dropFirst(2).dropLast(2)), ctx)
             return
         }
         var s = bodyStyle
@@ -454,6 +485,128 @@ final class Renderer {
         setLastParagraphSpacing(0)
     }
 
+    // MARK: Math, details, footnotes
+
+    /// Math and footnote definitions are handled before cmark sees the text, since it would eat LaTeX
+    /// backslashes. `$$` blocks become ```math fences and `$…$` becomes `$…$` code spans; line count is kept.
+    static func preprocess(_ body: String) -> (String, [String: String]) {
+        var lines = body.components(separatedBy: "\n")
+        var notes: [String: String] = [:]
+        var fence: String?
+        var inMath = false
+        for i in lines.indices {
+            let t = lines[i].trimmingCharacters(in: .whitespaces)
+            if let f = fence {
+                if t.hasPrefix(f) { fence = nil }
+                continue
+            }
+            if inMath {
+                if t == "$$" { lines[i] = "```"; inMath = false }
+                continue
+            }
+            if t.hasPrefix("```") || t.hasPrefix("~~~") { fence = String(t.prefix(3)); continue }
+            if t == "$$" { lines[i] = "```math"; inMath = true; continue }
+            if let m = lines[i].firstMatch(of: /^\[\^([^\]]+)\]:\s?(.*)$/) {
+                notes[String(m.1)] = String(m.2)
+                lines[i] = ""
+                continue
+            }
+            if t.count > 4, t.hasPrefix("$$"), t.hasSuffix("$$") { lines[i] = "`" + t + "`"; continue }
+            let ns = lines[i] as NSString
+            lines[i] = inlineMath.stringByReplacingMatches(in: lines[i], range: NSRange(location: 0, length: ns.length), withTemplate: "`\\$$1\\$`")
+        }
+        return (lines.joined(separator: "\n"), notes)
+    }
+
+    private static let inlineMath = try! NSRegularExpression(pattern: #"(?<![\\$\w`])\$(?=\S)([^$\n`]+?)(?<=\S)\$(?![\w$])"#)
+
+    private func inlineMath(_ latex: String, _ s: Style) -> NSAttributedString {
+        guard let (image, descent) = MathRender.image(latex, size: s.size * z * 1.02, color: s.color, display: false) else {
+            return NSAttributedString(string: latex, attributes: attrs(s))
+        }
+        let a = NSTextAttachment()
+        a.image = image
+        a.bounds = NSRect(x: 0, y: -descent, width: image.size.width, height: image.size.height)
+        let str = NSMutableAttributedString(attachment: a)
+        str.addAttributes([.baselineOffset: baseline, .toolTip: latex], range: NSRange(location: 0, length: str.length))
+        return str
+    }
+
+    /// Display math, centred, with its equation number at the right edge.
+    private func displayMath(_ latex: String, _ ctx: Ctx) {
+        let latex = latex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let (image, descent) = MathRender.image(latex, size: 20 * z, color: pal.ink, display: true) else {
+            let s = Style(family: .mono, size: 13, color: pal.body)
+            appendParagraph(style: paragraph(s, lineHeight: 1.5, after: 12, ctx: ctx), NSAttributedString(string: latex, attributes: attrs(s)), ctx: ctx)
+            return
+        }
+        equations += 1
+        let width = Self.column * z
+        let s = Style(color: pal.ink)
+        let ps = with(paragraph(s, lineHeight: 1, before: 8, after: 22, ctx: ctx)) {
+            $0.minimumLineHeight = 0
+            $0.maximumLineHeight = 0
+            $0.tabStops = [NSTextTab(textAlignment: .center, location: (ctx.indent + width) / 2), NSTextTab(textAlignment: .right, location: width)]
+        }
+        baseline = 0
+        let a = NSTextAttachment()
+        a.image = image
+        a.bounds = NSRect(x: 0, y: -descent, width: image.size.width, height: image.size.height)
+        let line = NSMutableAttributedString(string: "\t", attributes: attrs(s))
+        line.append(NSAttributedString(attachment: a))
+        line.append(NSAttributedString(string: "\t(\(equations))", attributes: attrs(Style(family: .sans, size: 11, color: pal.mute))))
+        line.addAttribute(.toolTip, value: latex, range: NSRange(location: 1, length: 1))
+        appendParagraph(style: ps, line, ctx: ctx)
+    }
+
+    /// `<details>`: a bordered summary row with a chevron, collapsed by default; clicking it toggles.
+    private func details(_ html: HTMLBlock, _ ctx: Ctx) {
+        let index = detailsCount
+        detailsCount += 1
+        let raw = html.rawHTML
+        let summary = raw.firstMatch(of: /(?is)<summary>(.*?)<\/summary>/).map { String($0.1).trimmingCharacters(in: .whitespacesAndNewlines) } ?? "Details"
+        let open = expanded.contains(index)
+
+        let row = FolioBlock(stroke: pal.line, radius: 6 * z)
+        row.setWidth(14 * z, type: .absoluteValueType, for: .padding)
+        row.setWidth(9 * z, type: .absoluteValueType, for: .padding, edge: .minY)
+        row.setWidth(9 * z, type: .absoluteValueType, for: .padding, edge: .maxY)
+        row.setWidth(open ? 10 * z : 16 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
+        var inner = ctx
+        inner.blocks.append(row)
+        let s = Style(size: 15, color: pal.ink)
+        let ps = paragraph(s, lineHeight: 1.4, after: 0, ctx: inner)
+        let text = NSMutableAttributedString(string: open ? "⌄" : "›", attributes: attrs(Style(family: .sans, size: 13, color: pal.mute)))
+        text.append(NSAttributedString(string: "   " + summary, attributes: attrs(s)))
+        text.addAttributes([.folioDetails: index, .cursor: NSCursor.pointingHand], range: NSRange(location: 0, length: text.length))
+        appendParagraph(style: ps, text, ctx: inner)
+
+        // Content after the summary inside this same HTML block (no blank line before it).
+        let rest = raw.replacing(/(?is).*<\/summary>/, with: "").replacing(/(?i)<\/details>/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if open, !rest.isEmpty {
+            let b = bodyStyle
+            appendParagraph(style: paragraph(b, lineHeight: 1.6, after: 12, ctx: ctx), NSAttributedString(string: rest, attributes: attrs(b)), ctx: ctx)
+        }
+        if !open, raw.range(of: "</details>", options: .caseInsensitive) == nil { hiding = true }
+    }
+
+    /// Footnotes collected at the end under a small NOTES label.
+    private func footnotes() {
+        guard !noteOrder.isEmpty else { return }
+        let label = Style(family: .sans, size: 10, weight: 600, color: pal.mute, tracking: 1)
+        appendParagraph(style: paragraph(label, lineHeight: 1.4, before: 18, after: 8), NSAttributedString(string: "NOTES", attributes: attrs(label)), ctx: Ctx())
+        let s = Style(size: 14, color: pal.mute)
+        for (i, id) in noteOrder.enumerated() {
+            let ps = with(paragraph(s, lineHeight: 1.5, after: 4)) {
+                $0.headIndent = 20 * z
+                $0.tabStops = [NSTextTab(textAlignment: .left, location: 20 * z)]
+            }
+            let line = NSMutableAttributedString(string: "\(i + 1).\t", attributes: attrs(Style(family: .sans, size: 11, color: pal.mute)))
+            line.append(textRuns(notes[id] ?? "", s))
+            appendParagraph(style: ps, line, ctx: Ctx())
+        }
+    }
+
     // MARK: Images
 
     private func figure(_ img: Markdown.Image, _ ctx: Ctx) {
@@ -534,6 +687,8 @@ final class Renderer {
                 var s = s; s.color = pal.mute
                 for c in st.children { walk(c, s) }
                 result.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: start, length: result.length - start))
+            case let c as InlineCode where c.code.count > 2 && c.code.hasPrefix("$") && c.code.hasSuffix("$"):
+                result.append(inlineMath(String(c.code.dropFirst().dropLast()), s))
             case let c as InlineCode:
                 var cs = s; cs.family = .mono; cs.size = s.size * 0.8; cs.color = pal.ink; cs.weight = 400; cs.italic = false
                 var a = attrs(cs)
@@ -630,15 +785,26 @@ final class Renderer {
         return s
     }
 
-    /// Plain text, plus the inline extras cmark doesn't know: ==highlight==.
+    /// Plain text, plus the inline extras cmark doesn't know: ==highlight== and footnote markers [^id].
     private func textRuns(_ text: String, _ s: Style) -> NSAttributedString {
         let result = NSMutableAttributedString()
         var rest = Substring(text)
-        while let m = rest.firstMatch(of: /==([^=]+)==/) {
+        while let m = rest.firstMatch(of: /==([^=]+)==|\[\^([^\]\s]+)\]/) {
             result.append(NSAttributedString(string: String(rest[..<m.range.lowerBound]), attributes: attrs(s)))
-            var a = attrs(s)
-            a[.backgroundColor] = pal.hilite
-            result.append(NSAttributedString(string: String(m.1), attributes: a))
+            if let hl = m.1 {
+                var a = attrs(s)
+                a[.backgroundColor] = pal.hilite
+                result.append(NSAttributedString(string: String(hl), attributes: a))
+            } else if let id = m.2.map(String.init), let note = notes[id] {
+                if !noteOrder.contains(id) { noteOrder.append(id) }
+                var k = s; k.family = .sans; k.size = s.size * 0.62; k.color = pal.accent; k.italic = false; k.weight = 500
+                var a = attrs(k)
+                a[.baselineOffset] = baseline + s.size * 0.38 * z
+                a[.toolTip] = note
+                result.append(NSAttributedString(string: "\u{2009}\(noteOrder.firstIndex(of: id)! + 1)", attributes: a))
+            } else {
+                result.append(NSAttributedString(string: String(m.0), attributes: attrs(s)))
+            }
             rest = rest[m.range.upperBound...]
         }
         result.append(NSAttributedString(string: String(rest), attributes: attrs(s)))
@@ -695,7 +861,6 @@ final class Renderer {
         } else {
             s.append(NSAttributedString(string: "\n"))
         }
-        // Uppercase headings (H4+) are styled, not rewritten, so copying keeps the source text.
         s.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: s.length))
         out.append(s)
     }
@@ -728,11 +893,13 @@ final class Renderer {
 final class FolioBlock: NSTextBlock {
     let fill: NSColor?
     let rule: NSColor?
+    let stroke: NSColor?
     let radius: CGFloat
 
-    init(fill: NSColor? = nil, rule: NSColor? = nil, radius: CGFloat = 0) {
+    init(fill: NSColor? = nil, rule: NSColor? = nil, stroke: NSColor? = nil, radius: CGFloat = 0) {
         self.fill = fill
         self.rule = rule
+        self.stroke = stroke
         self.radius = radius
         super.init()
         setValue(100, type: .percentageValueType, for: .width)
@@ -746,6 +913,12 @@ final class FolioBlock: NSTextBlock {
         if let fill {
             fill.setFill()
             NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
+        }
+        if let stroke {
+            stroke.setStroke()
+            let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+            path.lineWidth = 1
+            path.stroke()
         }
         if let rule {
             rule.setFill()

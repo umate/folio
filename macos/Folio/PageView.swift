@@ -68,6 +68,10 @@ final class PageTextView: NSTextView {
             model?.copyCode(block)
             return
         }
+        if i < textStorage?.length ?? 0, let index = textStorage?.attribute(.folioDetails, at: i, effectiveRange: nil) as? Int {
+            model?.toggleDetails(index)
+            return
+        }
         super.mouseDown(with: event)
     }
 
