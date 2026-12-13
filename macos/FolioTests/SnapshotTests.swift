@@ -49,8 +49,8 @@ final class SnapshotTests: XCTestCase {
         let url = Self.repo.appendingPathComponent("docs/samples/markdown-reference.md")
         try await snapshot(url, "selection", appearance: .aqua) { model in
             let text = model.textView!.string as NSString
-            let start = text.range(of: "a bar to see").location
-            let end = text.range(of: "Export to PDF")
+            let start = text.range(of: "Body copy is set").location
+            let end = text.range(of: "Inline: bold, italic")
             model.textView!.setSelectedRange(NSRange(location: start, length: end.upperBound - start))
             model.textView!.scrollRangeToVisible(NSRange(location: start, length: 0))
         }

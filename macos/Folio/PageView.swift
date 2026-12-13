@@ -132,10 +132,12 @@ final class PageLayoutManager: NSLayoutManager {
             // One rect can span several lines; give each line it covers its own band.
             enumerateLineFragments(forGlyphRange: glyphRange(forBoundingRect: rect, in: tc)) { fragment, _, _, line, _ in
                 guard fragment.intersection(rect).height > fragment.height * 0.4 else { return } // not just its spacing
-                // The line's text (its last glyph before the newline), not a list marker or checkbox.
-                let g = max(line.location, NSMaxRange(line) - 2)
-                let c = self.characterIndexForGlyph(at: g)
-                let font = storage.attribute(.font, at: c, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 14)
+                // Place the band by the line's largest text, not a list marker, checkbox or footnote number.
+                var c = self.characterIndexForGlyph(at: line.location), font = NSFont.systemFont(ofSize: 1)
+                storage.enumerateAttribute(.font, in: self.characterRange(forGlyphRange: line, actualGlyphRange: nil)) { value, r, _ in
+                    if let f = value as? NSFont, f.pointSize > font.pointSize { font = f; c = r.location }
+                }
+                let g = self.glyphIndexForCharacter(at: c)
                 let shift = storage.attribute(.baselineOffset, at: c, effectiveRange: nil) as? CGFloat ?? 0
                 let baseline = origin.y + fragment.minY + self.location(forGlyphAt: g).y - shift
                 let h = font.pointSize * 1.45

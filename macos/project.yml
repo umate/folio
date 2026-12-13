@@ -75,9 +75,20 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         GENERATE_INFOPLIST_FILE: YES
 
+  FolioUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [FolioUITests]
+    dependencies:
+      - target: Folio
+    settings:
+      base:
+        TEST_TARGET_NAME: Folio
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   Folio:
     build:
       targets: { Folio: all }
     test:
-      targets: [FolioTests]
+      targets: [FolioTests, FolioUITests]
