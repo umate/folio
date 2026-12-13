@@ -2,12 +2,12 @@ import AppKit
 
 /// Source mode (PRD §7): the raw Markdown in JetBrains Mono 14 / 1.65, syntax marks in accent, headings bold.
 enum SourceRenderer {
-    private static let marks: [Regex<AnyRegexOutput>] = [
-        try! Regex(#"^#{1,6}(?= )"#),                // heading marks
-        try! Regex(#"^\s*(?:[-*+]|\d+[.)])(?= )"#), // list markers
-        try! Regex(#"^\s*(?:>\s?)+"#),              // quote marks
-        try! Regex(#"\*\*|__|~~|==|`+|(?<![\w*])\*(?!\s)|(?<=\S)\*(?![\w*])"#), // inline marks
-        try! Regex(#"\[[ xX]\]|\]\(|^\s*(?:---+|\*\*\*+|```.*)$|\[\^?|\]"#),
+    private static let marks: [NSRegularExpression] = [
+        try! NSRegularExpression(pattern: #"^#{1,6}(?= )"#, options: .anchorsMatchLines),                // heading marks
+        try! NSRegularExpression(pattern: #"^\s*(?:[-*+]|\d+[.)])(?= )"#, options: .anchorsMatchLines), // list markers
+        try! NSRegularExpression(pattern: #"^\s*(?:>\s?)+"#, options: .anchorsMatchLines),              // quote marks
+        try! NSRegularExpression(pattern: #"\*\*|__|~~|==|`+|(?<![\w*])\*(?!\s)|(?<=\S)\*(?![\w*])"#, options: .anchorsMatchLines), // inline marks
+        try! NSRegularExpression(pattern: #"\[[ xX]\]|\]\(|^\s*(?:---+|\*\*\*+|```.*)$|\[\^?|\]"#, options: .anchorsMatchLines),
     ]
 
     /// Returns the text and the character offset where each line starts.
@@ -44,9 +44,8 @@ enum SourceRenderer {
                 out.addAttributes([.font: bold, .foregroundColor: pal.ink], range: lineRange)
             }
             for regex in marks {
-                for m in line.matches(of: regex) {
-                    let r = NSRange(m.range, in: line)
-                    out.addAttribute(.foregroundColor, value: pal.accent, range: NSRange(location: location + r.location, length: r.length))
+                for m in regex.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
+                    out.addAttribute(.foregroundColor, value: pal.accent, range: NSRange(location: location + m.range.location, length: m.range.length))
                 }
             }
         }

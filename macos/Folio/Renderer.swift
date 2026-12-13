@@ -104,8 +104,7 @@ final class Renderer {
         var meta = [fm.date.map(Self.prettyDate) ?? modified.map { Self.dateFormat.string(from: $0) }, "\(max(1, Int((Double(words) / 230).rounded(.up)))) min read"].compactMap { $0 }
         if !fm.tags.isEmpty { meta.append(fm.tags.map { "#\($0)" }.joined(separator: "  ")) }
         let metaStyle = Style(family: .sans, size: 11, color: pal.mute)
-        appendParagraph(NSAttributedString(string: meta.joined(separator: "  ·  "), attributes: attrs(metaStyle)),
-                        style: paragraph(metaStyle, lineHeight: 1.4, after: 14), ctx: Ctx())
+        appendParagraph(style: paragraph(metaStyle, lineHeight: 1.4, after: 14), NSAttributedString(string: meta.joined(separator: "  ·  "), attributes: attrs(metaStyle)), ctx: Ctx())
 
         // The H1 and a following all-italic paragraph (the lede) get their own treatment.
         if let h = blocks.first as? Heading, h.level == 1 {
@@ -114,7 +113,7 @@ final class Renderer {
             if let p = blocks.first as? Paragraph, p.childCount == 1, p.child(at: 0) is Emphasis {
                 let s = Style(size: 21, color: pal.ink) // the Emphasis inside makes it italic
                 railMark(p, isHeading: false, level: 0) {
-                    appendParagraph(inlines(p, s), style: paragraph(s, lineHeight: 1.45, after: 18), ctx: Ctx())
+                    appendParagraph(style: paragraph(s, lineHeight: 1.45, after: 18), inlines(p, s), ctx: Ctx())
                 }
                 blocks.removeFirst()
             }
@@ -148,11 +147,10 @@ final class Renderer {
             let s = Style(size: 20, color: pal.mute)
             var ps = paragraph(s, lineHeight: 1.2, before: 14, after: 24, ctx: ctx)
             ps = with(ps) { $0.alignment = .center }
-            appendParagraph(NSAttributedString(string: "⁂", attributes: attrs(s)), style: ps, ctx: ctx)
+            appendParagraph(style: ps, NSAttributedString(string: "⁂", attributes: attrs(s)), ctx: ctx)
         case let html as HTMLBlock:
             let s = Style(family: .mono, size: 13, color: pal.mute)
-            appendParagraph(NSAttributedString(string: html.rawHTML.trimmingCharacters(in: .newlines), attributes: attrs(s)),
-                            style: paragraph(s, lineHeight: 1.5, after: 12, ctx: ctx), ctx: ctx)
+            appendParagraph(style: paragraph(s, lineHeight: 1.5, after: 12, ctx: ctx), NSAttributedString(string: html.rawHTML.trimmingCharacters(in: .newlines), attributes: attrs(s)), ctx: ctx)
         default:
             for c in m.children { block(c, ctx) }
         }
@@ -184,7 +182,7 @@ final class Renderer {
             if h.level > 4 { s.color = pal.mute }
             ps = paragraph(s, lineHeight: 1.4, before: 14, after: 8, ctx: ctx)
         }
-        appendParagraph(inlines(h, s), style: ps, ctx: ctx)
+        appendParagraph(style: ps, inlines(h, s), ctx: ctx)
     }
 
     private var bodyStyle: Style { Style(color: pal.body) }
@@ -197,7 +195,7 @@ final class Renderer {
         }
         var s = bodyStyle
         if ctx.quote { s.italic = true }
-        appendParagraph(inlines(p, s), style: paragraph(s, lineHeight: 1.6, after: ctx.listDepth > 0 ? 2 : 12, ctx: ctx), ctx: ctx)
+        appendParagraph(style: paragraph(s, lineHeight: 1.6, after: ctx.listDepth > 0 ? 2 : 12, ctx: ctx), inlines(p, s), ctx: ctx)
     }
 
     // MARK: Lists
@@ -245,7 +243,7 @@ final class Renderer {
                         $0.headIndent = textIndent
                         $0.tabStops = [NSTextTab(textAlignment: .left, location: textIndent)]
                     }
-                    appendParagraph(line, style: ps, ctx: ctx, keepIndent: true)
+                    appendParagraph(style: ps, line, ctx: ctx)
                 } else {
                     block(child, childCtx)
                 }
@@ -313,15 +311,14 @@ final class Renderer {
         // A single quoted line becomes a pull quote.
         if children.count == 1, let p = children.first as? Paragraph, let t = p.plainText.first, "“\"".contains(t) {
             let s = Style(size: 24, italic: true, color: pal.accent)
-            appendParagraph(inlines(p, s), style: paragraph(s, lineHeight: 1.3, before: 6, after: 18, ctx: ctx), ctx: ctx)
+            appendParagraph(style: paragraph(s, lineHeight: 1.3, before: 6, after: 18, ctx: ctx), inlines(p, s), ctx: ctx)
             return
         }
-        let b = NSTextBlock()
-        b.setWidth(2 * z, type: .absoluteValueType, for: .border, edge: .minX)
-        b.setBorderColor(pal.faint, for: .minX)
+        let b = FolioBlock(rule: pal.faint)
         b.setWidth(16 * z, type: .absoluteValueType, for: .padding, edge: .minX)
         b.setWidth(2 * z, type: .absoluteValueType, for: .padding, edge: .minY)
         b.setWidth(2 * z, type: .absoluteValueType, for: .padding, edge: .maxY)
+        b.setWidth(16 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
         var inner = ctx
         inner.blocks.append(b)
         inner.quote = true
@@ -329,16 +326,17 @@ final class Renderer {
             // "— source" as the last line is the citation.
             if i == children.count - 1, i > 0, let p = child as? Paragraph, p.plainText.hasPrefix("—") || p.plainText.hasPrefix("--") {
                 let s = Style(family: .sans, size: 11, color: pal.mute)
-                appendParagraph(NSAttributedString(string: p.plainText, attributes: attrs(s)), style: paragraph(s, lineHeight: 1.4, before: 2, after: 0, ctx: inner), ctx: inner)
+                appendParagraph(style: paragraph(s, lineHeight: 1.4, before: 2, after: 0, ctx: inner), NSAttributedString(string: p.plainText, attributes: attrs(s)), ctx: inner)
             } else {
                 block(child, inner)
             }
         }
-        setLastParagraphSpacing(16)
+        setLastParagraphSpacing(0) // the block margin spaces it
     }
 
     private func alert(label: String, symbol: String, first: Paragraph, rest: ArraySlice<any BlockMarkup>, _ ctx: Ctx) {
-        let card = RoundedTextBlock(fill: pal.codebg, radius: 6 * z)
+        let card = FolioBlock(fill: pal.codebg, radius: 6 * z)
+        card.setWidth(12 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
         card.setWidth(16 * z, type: .absoluteValueType, for: .padding)
         card.setWidth(12 * z, type: .absoluteValueType, for: .padding, edge: .minY)
         card.setWidth(14 * z, type: .absoluteValueType, for: .padding, edge: .maxY)
@@ -346,7 +344,7 @@ final class Renderer {
         inner.blocks.append(card)
 
         let labelStyle = Style(family: .sans, size: 11, weight: 600, color: pal.accent)
-        baseline = 0
+        let labelPS = paragraph(labelStyle, lineHeight: 1.4, after: 4, ctx: inner)
         let head = NSMutableAttributedString()
         if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 11 * z, weight: .medium).applying(.init(paletteColors: [pal.accent]))) {
@@ -357,17 +355,18 @@ final class Renderer {
             head.append(NSAttributedString(string: "  ", attributes: attrs(labelStyle)))
         }
         head.append(NSAttributedString(string: label, attributes: attrs(labelStyle)))
-        appendParagraph(head, style: paragraph(labelStyle, lineHeight: 1.4, after: 4, ctx: inner), ctx: inner)
+        appendParagraph(style: labelPS, head, ctx: inner)
 
         // The first paragraph minus its [!TYPE] marker.
         let s = Style(size: 15, color: pal.body)
+        let bodyPS = paragraph(s, lineHeight: 1.55, after: 4, ctx: inner)
         let body = NSMutableAttributedString(attributedString: inlines(first, s))
         if let r = body.string.range(of: #"^\[![A-Za-z]+\]\s*"#, options: .regularExpression) {
             body.deleteCharacters(in: NSRange(r, in: body.string))
         }
-        if body.length > 0 { appendParagraph(body, style: paragraph(s, lineHeight: 1.55, after: 4, ctx: inner), ctx: inner) }
+        if body.length > 0 { appendParagraph(style: bodyPS, body, ctx: inner) }
         for c in rest { block(c, inner) }
-        setLastParagraphSpacing(12)
+        setLastParagraphSpacing(0) // the block margin spaces it
     }
 
     // MARK: Code
@@ -377,43 +376,43 @@ final class Renderer {
         let index = codeBlocks.count
         codeBlocks.append(source)
 
-        let card = RoundedTextBlock(fill: pal.codebg, radius: 6 * z)
+        let card = FolioBlock(fill: pal.codebg, radius: 6 * z)
         card.setWidth(14 * z, type: .absoluteValueType, for: .padding)
+        card.setWidth(18 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
         var inner = ctx
         inner.blocks.append(card)
-        let right = Self.column * z - 28 * z - ctx.indent
+        let right = Self.column * z - 30 * z
 
         // Header: language label and a Copy link.
         let headStyle = Style(family: .mono, size: 11, color: pal.mute)
+        let hps = with(paragraph(headStyle, lineHeight: 1.4, after: 10, ctx: inner)) {
+            $0.tabStops = [NSTextTab(textAlignment: .right, location: right - ctx.indent)]
+        }
         let head = NSMutableAttributedString(string: (c.language ?? "").lowercased() + "\t", attributes: attrs(headStyle))
         var copyAttrs = attrs(Style(family: .sans, size: 11, color: pal.mute))
         copyAttrs[.folioCopy] = index
         copyAttrs[.cursor] = NSCursor.pointingHand
         head.append(NSAttributedString(string: "Copy", attributes: copyAttrs))
-        var hps = paragraph(headStyle, lineHeight: 1.4, after: 10, ctx: inner)
-        hps = with(hps) { $0.tabStops = [NSTextTab(textAlignment: .right, location: right)] }
-        appendParagraph(head, style: hps, ctx: inner)
+        appendParagraph(style: hps, head, ctx: inner)
 
         // Lines with numbers.
         let codeStyle = Style(family: .mono, size: 13, color: pal.ink)
         let numStyle = Style(family: .mono, size: 11, color: pal.mute.withAlphaComponent(0.6))
         let lines = source.components(separatedBy: "\n")
         let gutter = CGFloat(String(lines.count).count) * 8 * z + 14 * z
-        baseline = baselineOffset(codeStyle, lineHeight: 1.6)
-        let body = NSMutableAttributedString()
-        for (i, line) in lines.enumerated() {
-            body.append(NSAttributedString(string: "\(i + 1)\t", attributes: attrs(numStyle)))
-            body.append(Highlighter.highlight(line, language: c.language, base: attrs(codeStyle), pal: pal))
-            if i < lines.count - 1 { body.append(NSAttributedString(string: "\u{2028}", attributes: attrs(codeStyle))) }
-        }
-        var ps = paragraph(codeStyle, lineHeight: 1.6, after: 0, ctx: inner)
-        ps = with(ps) {
-            $0.tabStops = [NSTextTab(textAlignment: .left, location: gutter)]
-            $0.headIndent = gutter
+        // One paragraph per line, so wrapped lines indent past the number.
+        let ps = with(paragraph(codeStyle, lineHeight: 1.6, after: 0, ctx: inner)) {
+            $0.tabStops = [NSTextTab(textAlignment: .left, location: ctx.indent + gutter)]
+            $0.headIndent = ctx.indent + gutter
             $0.lineBreakMode = .byCharWrapping
         }
-        appendParagraph(body, style: ps, ctx: inner)
-        setLastParagraphSpacing(16)
+        for (i, line) in lines.enumerated() {
+            baseline = baselineOffset(codeStyle, lineHeight: 1.6)
+            let row = NSMutableAttributedString(string: "\(i + 1)\t", attributes: attrs(numStyle))
+            row.append(Highlighter.highlight(line, language: c.language, base: attrs(codeStyle), pal: pal))
+            appendParagraph(style: ps, row, ctx: inner)
+        }
+        setLastParagraphSpacing(0) // the block margin spaces it
     }
 
     // MARK: Tables
@@ -425,6 +424,7 @@ final class Renderer {
         table.setContentWidth(100, type: .percentageValueType)
         table.collapsesBorders = true
         table.hidesEmptyCells = false
+        table.setWidth(18 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
 
         let rows: [[Table.Cell]] = [Array(t.head.cells)] + t.body.rows.map { Array($0.cells) }
         // Numeric columns are right-aligned.
@@ -443,17 +443,15 @@ final class Renderer {
                 cell.setWidth(r == 0 ? 1.2 * z : 0.5 * z, type: .absoluteValueType, for: .border, edge: .maxY)
                 cell.setBorderColor(r == 0 ? pal.ink : pal.line, for: .maxY)
 
-                var s = r == 0 ? Style(family: .sans, size: 10, weight: 500, color: pal.mute, tracking: 0.6) : Style(size: 15, color: pal.body)
-                if r == 0 { s.uppercase = false }
+                let s = r == 0 ? Style(family: .sans, size: 10, weight: 500, color: pal.mute, tracking: 0.6) : Style(size: 15, color: pal.body)
                 var inner = ctx
                 inner.blocks.append(cell)
+                let ps = with(paragraph(s, lineHeight: 1.4, after: 0, ctx: inner)) { $0.alignment = numeric[col] ? .right : .natural }
                 let content = col < row.count ? inlines(row[col], s, codeInline: false) : NSAttributedString(string: "", attributes: attrs(s))
-                var ps = paragraph(s, lineHeight: 1.4, after: 0, ctx: inner)
-                ps = with(ps) { $0.alignment = numeric[col] ? .right : .natural }
-                appendParagraph(content, style: ps, ctx: inner)
+                appendParagraph(style: ps, content, ctx: inner)
             }
         }
-        setLastParagraphSpacing(16)
+        setLastParagraphSpacing(0)
     }
 
     // MARK: Images
@@ -478,11 +476,11 @@ final class Renderer {
         let ps = with(paragraph(bodyStyle, lineHeight: 1, after: caption.isEmpty ? 16 : 8, ctx: ctx)) {
             $0.minimumLineHeight = 0; $0.maximumLineHeight = 0; $0.alignment = .center
         }
-        appendParagraph(NSAttributedString(attachment: a), style: ps, ctx: ctx)
+        appendParagraph(style: ps, NSAttributedString(attachment: a), ctx: ctx)
         if !caption.isEmpty {
             let s = Style(size: 13, italic: true, color: pal.mute)
             let cps = with(paragraph(s, lineHeight: 1.4, after: 16, ctx: ctx)) { $0.alignment = .center }
-            appendParagraph(NSAttributedString(string: caption, attributes: attrs(s)), style: cps, ctx: ctx)
+            appendParagraph(style: cps, NSAttributedString(string: caption, attributes: attrs(s)), ctx: ctx)
         }
     }
 
@@ -690,7 +688,7 @@ final class Renderer {
         return m
     }
 
-    private func appendParagraph(_ content: NSAttributedString, style: NSParagraphStyle, ctx: Ctx, keepIndent: Bool = false) {
+    private func appendParagraph(style: NSParagraphStyle, _ content: NSAttributedString, ctx: Ctx) {
         let s = NSMutableAttributedString(attributedString: content)
         if s.string.hasPrefix("\n") == false, content.length > 0, let font = content.attribute(.font, at: content.length - 1, effectiveRange: nil) {
             s.append(NSAttributedString(string: "\n", attributes: [.font: font]))
@@ -725,21 +723,33 @@ final class Renderer {
     }
 }
 
-/// A text block with a rounded fill, for code blocks and alert cards.
-final class RoundedTextBlock: NSTextBlock {
-    let fill: NSColor
+/// A full-width text block that draws its own background inside its margins:
+/// a rounded fill (code blocks, alert cards) or a left rule (quotes).
+final class FolioBlock: NSTextBlock {
+    let fill: NSColor?
+    let rule: NSColor?
     let radius: CGFloat
 
-    init(fill: NSColor, radius: CGFloat) {
+    init(fill: NSColor? = nil, rule: NSColor? = nil, radius: CGFloat = 0) {
         self.fill = fill
+        self.rule = rule
         self.radius = radius
         super.init()
+        setValue(100, type: .percentageValueType, for: .width)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func drawBackground(withFrame frameRect: NSRect, in controlView: NSView?, characterRange: NSRange, layoutManager: NSLayoutManager) {
-        fill.setFill()
-        NSBezierPath(roundedRect: frameRect, xRadius: radius, yRadius: radius).fill()
+        let top = width(for: .margin, edge: .minY), bottom = width(for: .margin, edge: .maxY)
+        let r = NSRect(x: frameRect.minX, y: frameRect.minY + top, width: frameRect.width, height: frameRect.height - top - bottom)
+        if let fill {
+            fill.setFill()
+            NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
+        }
+        if let rule {
+            rule.setFill()
+            NSRect(x: r.minX, y: r.minY, width: 2, height: r.height).fill()
+        }
     }
 }
