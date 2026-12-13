@@ -16,6 +16,7 @@ struct ReaderView: View {
     var body: some View {
         ZStack(alignment: .top) {
             PageView(model: model)
+            review
             fades
             if !model.rail.isEmpty {
                 RailView(model: model, pal: pal)
@@ -24,6 +25,15 @@ struct ReaderView: View {
                     .padding(.top, 190)
             }
             header
+            if model.showCopyPanel {
+                Color.black.opacity(0.001)
+                    .onTapGesture { model.showCopyPanel = false }
+                CopyPanel(model: model, pal: pal)
+                    .padding(.top, 48)
+                    .padding(.trailing, 18)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .onExitCommand { model.showCopyPanel = false }
+            }
             if showAppearance {
                 Color.black.opacity(0.001)
                     .onTapGesture { showAppearance = false }
@@ -65,6 +75,22 @@ struct ReaderView: View {
         }
     }
 
+    /// Margin cards and the selection toolbar, scrolling with the page.
+    private var review: some View {
+        ZStack(alignment: .topLeading) {
+            if model.mode == .read, !model.marks.isEmpty || model.composer != nil {
+                MarginView(model: model, pal: pal)
+                    .offset(x: model.marginX, y: -model.scrollTop)
+            }
+            if let box = model.selectionBox {
+                SelectionToolbar(model: model)
+                    .fixedSize()
+                    .position(x: box.midX, y: box.minY - model.scrollTop - 26) // its 32 pt height, 10 pt above the line
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
     private var fades: some View {
         VStack(spacing: 0) {
             LinearGradient(colors: [pal.page.ui, pal.page.ui.opacity(0.92), pal.page.ui.opacity(0)], startPoint: .top, endPoint: .bottom)
@@ -79,9 +105,13 @@ struct ReaderView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Spacer()
-            Text("⌘R")
-                .font(.inter(10))
-                .foregroundStyle(pal.mute.ui)
+            if model.marks.isEmpty {
+                Text("⌘R")
+                    .font(.inter(10))
+                    .foregroundStyle(pal.mute.ui)
+            } else {
+                ReviewSummary(model: model, pal: pal)
+            }
             ModeSwitch(mode: $model.mode, pal: pal)
             AppearanceButton(pal: pal, dark: scheme == .dark, active: showAppearance) { showAppearance.toggle() }
         }

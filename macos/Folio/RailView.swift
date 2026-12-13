@@ -34,6 +34,11 @@ struct RailView: View {
             Rectangle()
                 .fill(color.ui)
                 .frame(width: width, height: current ? 2 : 1.25)
+                .overlay(alignment: .leading) {
+                    if model.markedSections.contains(i) {
+                        Circle().fill(pal.accent.ui).frame(width: 3.5, height: 3.5).offset(x: -9)
+                    }
+                }
             if current {
                 label(item.title, percent: true)
             } else if hovered == i {

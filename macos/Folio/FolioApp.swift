@@ -41,6 +41,12 @@ struct FolioCommands: Commands {
     @ObservedObject private var prefs = Prefs.shared
 
     var body: some Commands {
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Copy Changes") { model?.copyChanges() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(model?.marks.isEmpty ?? true)
+        }
         CommandGroup(before: .toolbar) {
             Button(model?.mode == .source ? "Show Reading View" : "Show Source") { model?.toggleMode() }
                 .keyboardShortcut("r")

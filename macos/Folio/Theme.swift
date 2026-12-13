@@ -55,12 +55,26 @@ final class Prefs: ObservableObject {
     @Published var zoom: Double {
         didSet { UserDefaults.standard.set(zoom, forKey: "zoom") }
     }
+    // Copy changes (PRD §11.5): one global prompt, per the plan's answer to open question 2.
+    @Published var exportFormat: ExportFormat {
+        didSet { UserDefaults.standard.set(exportFormat.rawValue, forKey: "exportFormat") }
+    }
+    @Published var includePrompt: Bool {
+        didSet { UserDefaults.standard.set(includePrompt, forKey: "includePrompt") }
+    }
+    @Published var prompt: String {
+        didSet { UserDefaults.standard.set(prompt, forKey: "prompt") }
+    }
+    static let defaultPrompt = "Revise using my comments. Keep my voice and leave unmarked text alone."
 
     private init() {
         let d = UserDefaults.standard
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto
         theme = ThemeName(rawValue: d.string(forKey: "theme") ?? "") ?? .ink
         zoom = d.object(forKey: "zoom") as? Double ?? 1
+        exportFormat = ExportFormat(rawValue: d.string(forKey: "exportFormat") ?? "") ?? .inline
+        includePrompt = d.object(forKey: "includePrompt") as? Bool ?? true
+        prompt = d.string(forKey: "prompt") ?? Self.defaultPrompt
     }
 
     /// NSApp.appearance rather than SwiftUI's preferredColorScheme, which can't return to following the system.

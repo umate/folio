@@ -10,7 +10,7 @@ struct PageView: NSViewRepresentable {
         let layout = PageLayoutManager()
         storage.addLayoutManager(layout)
         let container = NSTextContainer(size: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
+        container.widthTracksTextView = false
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
 
@@ -48,17 +48,55 @@ struct PageView: NSViewRepresentable {
 
 final class PageTextView: NSTextView {
     weak var model: ReaderModel?
-    var columnWidth: CGFloat = Renderer.column
+    var columnWidth: CGFloat = Renderer.column { didSet { placeColumn() } }
+    /// With a review open the column moves left to make room for the margin cards (PRD §11.4).
+    var reviewing = false { didSet { if reviewing != oldValue { placeColumn() } } }
+    private(set) var columnX: CGFloat = 0
+    var columnFrameWidth: CGFloat { textContainer!.size.width }
+    static let gap: CGFloat = 48
+    static let margin = gap + MarginStack.width + 40 // gap, card, right edge
 
-    /// Keeps the text column centred at its reading width.
+    override var textContainerOrigin: NSPoint { NSPoint(x: columnX, y: ReaderModel.topInset) }
+
     override func setFrameSize(_ newSize: NSSize) {
-        let side = max(48, (newSize.width - columnWidth) / 2)
         let widthChanged = newSize.width != frame.width
-        if textContainerInset.width != side {
-            textContainerInset = NSSize(width: side, height: ReaderModel.topInset)
-        }
         super.setFrameSize(newSize)
-        if widthChanged { DispatchQueue.main.async { [weak self] in self?.model?.layoutChanged() } }
+        if widthChanged {
+            placeColumn()
+            DispatchQueue.main.async { [weak self] in self?.model?.layoutChanged() }
+        }
+    }
+
+    /// Centred at the reading width; when reviewing, as far right as the cards allow, narrower only if it must be.
+    private func placeColumn() {
+        let w = frame.width
+        var width = min(columnWidth, max(320, w - 96))
+        var x = max(48, (w - width) / 2)
+        if reviewing {
+            x = max(120, min(x, w - width - Self.margin))
+            width = max(360, min(width, w - x - Self.margin))
+        }
+        columnX = x
+        textContainerInset = NSSize(width: 0, height: ReaderModel.topInset)
+        if textContainer?.size.width != width {
+            textContainer?.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+        }
+        needsDisplay = true
+    }
+
+    /// C and E act on a selection (PRD §12).
+    override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        if plain, selectedRange().length > 0, let key = event.charactersIgnoringModifiers?.lowercased(), key == "c" || key == "e" {
+            model?.startComposer(key == "c" ? .comment : .edit)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if !stillSelecting { model?.selectionChanged() }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -72,7 +110,10 @@ final class PageTextView: NSTextView {
             model?.toggleDetails(index)
             return
         }
-        super.mouseDown(with: event)
+        let mark = i < textStorage?.length ?? 0 ? textStorage?.attribute(.folioMark, at: i, effectiveRange: nil) as? String : nil
+        super.mouseDown(with: event) // tracks the drag until mouse up
+        // A plain click (no selection) on a highlight or inline edit opens it.
+        if let mark, let id = UUID(uuidString: mark), selectedRange().length == 0 { model?.open(id) }
     }
 
 }

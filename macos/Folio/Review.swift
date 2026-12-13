@@ -64,6 +64,28 @@ enum Review {
         return best
     }
 
+    /// Where a source range appears in rendered text, through the `.folioSrc` offsets the renderer tags runs with.
+    static func renderedRange(of src: NSRange, in text: NSAttributedString) -> NSRange? {
+        var lo = Int.max, hi = -1
+        text.enumerateAttribute(.folioSrc, in: NSRange(location: 0, length: text.length)) { value, run, _ in
+            guard let s = value as? Int else { return }
+            let a = max(src.location, s), b = min(src.upperBound, s + run.length)
+            if a < b { lo = min(lo, run.location + a - s); hi = max(hi, run.location + b - s) }
+        }
+        return hi > lo ? NSRange(location: lo, length: hi - lo) : nil
+    }
+
+    /// The source range a rendered selection came from: first to last character that maps back to the source.
+    static func sourceRange(ofRendered r: NSRange, in text: NSAttributedString) -> NSRange? {
+        var lo = Int.max, hi = -1
+        text.enumerateAttribute(.folioSrc, in: r) { value, sub, _ in
+            guard value != nil, let a = Renderer.sourceOffset(text, at: sub.location),
+                  let b = Renderer.sourceOffset(text, at: sub.upperBound - 1) else { return }
+            lo = min(lo, a); hi = max(hi, b + 1)
+        }
+        return hi > lo ? NSRange(location: lo, length: hi - lo) : nil
+    }
+
     /// The document with the review inline, ready to paste into an LLM (PRD §11.5).
     /// Inline marks use CriticMarkup; notes-at-end numbers comments and lists them under `## Review notes`.
     static func export(source: String, marks: [Mark], format: ExportFormat, prompt: String?) -> String {

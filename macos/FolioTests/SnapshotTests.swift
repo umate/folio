@@ -40,8 +40,7 @@ final class SnapshotTests: XCTestCase {
         let lm = try XCTUnwrap(lastPage?.layoutManager)
         let glyph = lm.glyphIndex(for: NSPoint(x: 10, y: clip.bounds.minY + 120 - lastPage!.textContainerOrigin.y), in: lastPage!.textContainer!)
         let line = text.substring(with: text.lineRange(for: NSRange(location: lm.characterIndexForGlyph(at: glyph), length: 0)))
-        let visible = text.substring(with: NSRange(location: lm.characterIndexForGlyph(at: glyph), length: 200))
-        XCTAssertTrue(visible.contains("## Tables"), "top of Source view: \(line)")
+        XCTAssertTrue(line.hasPrefix("## Tables"), "top of Source view: \(line)")
     }
 
     private var lastPage: PageTextView?

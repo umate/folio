@@ -8,6 +8,7 @@ extension NSAttributedString.Key {
     static let folioDetails = NSAttributedString.Key("folioDetails")
     /// UTF-16 offset in the source file of the run's first character, so selections map back to source text.
     static let folioSrc = NSAttributedString.Key("folioSrc")
+    static let folioMark = NSAttributedString.Key("folioMark") // review mark id on its highlight, badge or inline edit
 }
 
 /// One bar in the progress rail: a heading or a top-level block of body content.
@@ -22,7 +23,7 @@ struct RailItem: Equatable {
 
 struct RenderResult {
     let text: NSAttributedString
-    let rail: [RailItem]
+    var rail: [RailItem]
     let codeBlocks: [String]
     let words: Int
 }

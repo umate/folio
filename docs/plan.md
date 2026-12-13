@@ -26,7 +26,7 @@ Each ends with a build and a screenshot compared against the mockup.
 
 ## Checking work
 
-`make test` renders windows offscreen to `/tmp/folio-snapshots` (window and full page, light and dark) for comparison with `docs/screenshots/`, and checks that ⌘R keeps the same passage. `docs/samples/markdown-reference.md` is the `Ink — Light` reference document.
+`make test` renders windows offscreen to `/tmp/folio-snapshots` (window and full page, light and dark) for comparison with `docs/screenshots/`, and checks that ⌘R keeps the same passage. `ReviewFlowTests` runs select → comment → edit → copy → clear/undo on `docs/samples/field-notes.md` and saves `review-*.png` for comparison with the `Review` mockups. `docs/samples/markdown-reference.md` is the `Ink — Light` reference document.
 
 ## Status
 
@@ -34,5 +34,5 @@ Each ends with a build and a screenshot compared against the mockup.
 - [x] 2 Reader
 - [x] 3 Every element (remote images show a placeholder; an "allow for this file" action is still to do)
 - [x] 4 Source and rail
-- [ ] 5 Review mode
+- [x] 5 Review mode (Read mode only; the edit composer sits in the margin like the comment one; marks can't overlap)
 - [ ] 6 Ship
