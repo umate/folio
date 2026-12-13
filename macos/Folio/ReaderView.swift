@@ -17,7 +17,7 @@ struct ReaderView: View {
         ZStack(alignment: .top) {
             PageView(model: model)
             fades
-            if model.mode == .read {
+            if !model.rail.isEmpty {
                 RailView(model: model, pal: pal)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.leading, 32)

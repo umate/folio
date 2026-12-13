@@ -81,12 +81,13 @@ final class ReaderModel: ObservableObject {
     func layoutChanged() {
         guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
         lm.ensureLayout(for: tc)
-        if mode == .read, let r = result {
+        // The rail stays in Source mode, mapped through each block's source line.
+        if let r = result {
             rail = r.rail
-            railY = r.rail.map { y(ofCharacter: $0.location) }
-        } else {
-            rail = []
-            railY = []
+            railY = r.rail.map { item in
+                if mode == .read { return y(ofCharacter: item.location) }
+                return y(ofCharacter: sourceLineStarts.isEmpty ? 0 : sourceLineStarts[min(item.sourceLine - 1, sourceLineStarts.count - 1)])
+            }
         }
         scrolled()
     }
@@ -119,7 +120,7 @@ final class ReaderModel: ObservableObject {
     func scroll(toRail index: Int) {
         guard railY.indices.contains(index) else { return }
         scroll(toY: railY[index] - 40, animated: true)
-        flash(location: rail[index].location)
+        if mode == .read { flash(location: rail[index].location) }
     }
 
     private func scroll(toY y: CGFloat, animated: Bool) {

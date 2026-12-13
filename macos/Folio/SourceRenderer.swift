@@ -20,6 +20,9 @@ enum SourceRenderer {
         ps.minimumLineHeight = lh
         ps.maximumLineHeight = lh
         ps.lineBreakMode = .byWordWrapping
+        let blank = NSMutableParagraphStyle()
+        blank.minimumLineHeight = 8 * z
+        blank.maximumLineHeight = 8 * z
         let base: [NSAttributedString.Key: Any] = [.font: regular, .foregroundColor: pal.body, .paragraphStyle: ps,
                                                    .ligature: 0, .baselineOffset: (lh - (regular.ascender - regular.descender)) / 2]
         let out = NSMutableAttributedString(string: source, attributes: base)
@@ -27,10 +30,15 @@ enum SourceRenderer {
         var inFence = false
         var location = 0
         let ns = source as NSString
-        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, lineRange, _, _ in
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, lineRange, enclosing, _ in
             starts.append(lineRange.location)
             let line = ns.substring(with: lineRange)
             location = lineRange.location
+            // Blank lines are short, so paragraphs read as blocks (as in the mockup).
+            if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                out.addAttribute(.paragraphStyle, value: blank, range: enclosing)
+                return
+            }
             if line.hasPrefix("```") || line.hasPrefix("~~~") {
                 inFence.toggle()
                 out.addAttribute(.foregroundColor, value: pal.accent, range: lineRange)

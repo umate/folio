@@ -24,11 +24,15 @@ Each ends with a build and a screenshot compared against the mockup.
 5. **Review mode** — selection toolbar (C / E), comment composer in the right margin, suggested edits inline, cards aligned to highlights, header count + Copy changes ⇧⌘C, CriticMarkup / notes-at-end, review prompt, storage in Application Support keyed by path, re-anchoring, Clear review with undo.
 6. **Ship** — `make release VERSION=1.0`, README, landing page, `make site`.
 
+## Checking work
+
+`make test` renders windows offscreen to `/tmp/folio-snapshots` (window and full page, light and dark) for comparison with `docs/screenshots/`, and checks that ⌘R keeps the same passage. `docs/samples/markdown-reference.md` is the `Ink — Light` reference document.
+
 ## Status
 
-- [ ] 1 Scaffold
-- [ ] 2 Reader
-- [ ] 3 Every element
-- [ ] 4 Source and rail
+- [x] 1 Scaffold
+- [x] 2 Reader
+- [x] 3 Every element (remote images show a placeholder; an "allow for this file" action is still to do)
+- [x] 4 Source and rail
 - [ ] 5 Review mode
 - [ ] 6 Ship
