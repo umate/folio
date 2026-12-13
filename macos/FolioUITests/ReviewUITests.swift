@@ -1,7 +1,7 @@
 import XCTest
 
 /// Drives the real app with real keys and mouse: find, comment, edit, cancel, copy, relaunch, ⌘R.
-/// Screenshots go to /tmp/folio-snapshots/ui-*.png.
+/// Screenshots are test attachments (the runner is sandboxed); `make uitest` exports them to /tmp/folio-snapshots/ui.
 final class ReviewUITests: XCTestCase {
     static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     var file: URL!
@@ -15,7 +15,6 @@ final class ReviewUITests: XCTestCase {
         file = dir.appendingPathComponent("field-notes.md")
         try FileManager.default.copyItem(at: Self.repo.appendingPathComponent("docs/samples/field-notes.md"), to: file)
         reviews = dir.appendingPathComponent("reviews")
-        try FileManager.default.createDirectory(at: URL(fileURLWithPath: "/tmp/folio-snapshots"), withIntermediateDirectories: true)
     }
 
     override func tearDown() { app?.terminate() }
@@ -38,9 +37,11 @@ final class ReviewUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
     }
 
-    private func shot(_ name: String) throws {
-        let png = app.windows.firstMatch.screenshot().pngRepresentation
-        try png.write(to: URL(fileURLWithPath: "/tmp/folio-snapshots/ui-\(name).png"))
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
     }
 
     func testReviewFlow() throws {
@@ -49,11 +50,16 @@ final class ReviewUITests: XCTestCase {
 
         // Comment: select, C, type, ⌘↵.
         find("One document, one window.")
+        sleep(1)
+        shot("1-select")
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "tree"
+        tree.lifetime = .keepAlways
+        add(tree)
         XCTAssertTrue(app.buttons["Comment"].waitForExistence(timeout: 3), "toolbar over the selection")
-        try shot("1-select")
         app.typeText("c")
         app.typeText("Does this still hold in split view?")
-        try shot("2-compose")
+        shot("2-compose")
         app.typeKey(.return, modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["Does this still hold in split view?"].waitForExistence(timeout: 3), "card in the margin")
         XCTAssertTrue(app.staticTexts["1 comment"].exists, "header count")
@@ -74,13 +80,13 @@ final class ReviewUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["1 comment · 1 edit"].waitForExistence(timeout: 3))
         XCTAssertTrue((page.value as? String ?? "").contains("On restraint"), "edit shown inline")
-        try shot("3-reviewing")
+        shot("3-reviewing")
 
         // ⇧⌘C copies the document with CriticMarkup.
         NSPasteboard.general.clearContents()
         app.typeKey("c", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.staticTexts["Copied to clipboard"].waitForExistence(timeout: 3))
-        try shot("4-copied")
+        shot("4-copied")
         let copied = NSPasteboard.general.string(forType: .string) ?? ""
         XCTAssertTrue(copied.contains("{==One document, one window.==}{>>Does this still hold in split view?<<}"), copied)
         XCTAssertTrue(copied.contains("## {~~On quiet~>On restraint~~}"), copied)
@@ -107,6 +113,6 @@ final class ReviewUITests: XCTestCase {
         let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 700, dy: 700))
         start.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(app.buttons["Comment"].waitForExistence(timeout: 3), "toolbar after a drag")
-        try shot("drag")
+        shot("drag")
     }
 }
