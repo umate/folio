@@ -21,9 +21,8 @@ enum ExportFormat: String, CaseIterable, Identifiable {
 
 /// Reviews live in Application Support, one JSON file per document path.
 enum ReviewStore {
-    // FOLIO_REVIEWS lets UI tests keep their marks out of the real store.
-    static var directory: URL = ProcessInfo.processInfo.environment["FOLIO_REVIEWS"].map { URL(fileURLWithPath: $0) }
-        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Folio/Reviews", isDirectory: true)
+    static var directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Folio/Reviews", isDirectory: true)
 
     private static func url(for file: URL) -> URL {
         let hash = SHA256.hash(data: Data(file.standardizedFileURL.path.utf8)).map { String(format: "%02x", $0) }.joined()

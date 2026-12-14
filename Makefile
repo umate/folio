@@ -17,11 +17,6 @@ install: build
 
 test:
 	xcodegen generate --quiet --spec macos/project.yml
-	xcodebuild test -project macos/Folio.xcodeproj -scheme Folio -derivedDataPath build -quiet -skip-testing:FolioUITests $(SIGN)
+	xcodebuild test -project macos/Folio.xcodeproj -scheme Folio -derivedDataPath build -quiet $(SIGN)
 
-# Drives the real app (keys, mouse). Needs automation mode once: sudo automationmodetool enable-automationmode-without-authentication
-uitest:
-	xcodegen generate --quiet --spec macos/project.yml
-	xcodebuild test -project macos/Folio.xcodeproj -scheme Folio -derivedDataPath build -quiet -only-testing:FolioUITests $(SIGN)
-
-.PHONY: build install test uitest
+.PHONY: build install test
