@@ -9,3 +9,4 @@ xcuserdata/
 # Local tooling
 .wrangler/
 node_modules/
+.playwright-mcp/

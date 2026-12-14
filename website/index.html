@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Folio · Read Markdown like a book, review it for your LLM</title>
+  <meta name="description" content="Free, open-source Markdown reader for Mac. Read .md files like a well-set book, comment and suggest edits, then copy the review back to your LLM in one go.">
+  <meta name="author" content="Art Studio LLC">
+  <meta name="theme-color" content="#FFFFFF">
+  <link rel="canonical" href="https://folio.artstudio.dev/">
+  <link rel="icon" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Folio">
+  <meta property="og:url" content="https://folio.artstudio.dev/">
+  <meta property="og:title" content="Folio · Read Markdown like a book">
+  <meta property="og:description" content="A quiet Mac reader for .md files. Mark it up with comments and copy it back to your LLM in one go.">
+  <meta property="og:image" content="https://folio.artstudio.dev/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Folio: Read Markdown like a book.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Folio",
+    "description": "A macOS Markdown reader with a review mode: comment, suggest edits and copy the review as CriticMarkup for an LLM.",
+    "url": "https://folio.artstudio.dev/",
+    "image": "https://folio.artstudio.dev/img/icon.png",
+    "applicationCategory": "ProductivityApplication",
+    "operatingSystem": "macOS 14 or later",
+    "softwareVersion": "1.0",
+    "downloadUrl": "https://github.com/umate/folio/releases/latest",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Organization", "name": "Art Studio LLC", "url": "https://artstudio.dev" },
+    "publisher": { "@type": "Organization", "name": "Art Studio LLC", "url": "https://artstudio.dev" }
+  }
+  </script>
+  <link rel="preload" href="fonts/Newsreader.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <a href="./" class="brand"><img src="img/icon.png" alt="" width="28" height="28">Folio</a>
+  <span class="spacer"></span>
+  <a href="#review">Features</a>
+  <a href="https://github.com/umate/folio">GitHub ↗</a>
+  <a href="https://github.com/umate/folio/releases/latest" class="btn btn-dark btn-small">Download</a>
+</nav>
+
+<!-- Progress rail, like the app's: one bar per section, the current one labelled. -->
+<aside class="rail" aria-label="Sections">
+  <a href="#top">Read Markdown like a book</a><i></i>
+  <a href="#review">Comment and suggest</a><i></i>
+  <a href="#copy">Copy it back</a><i></i>
+  <a href="#get">Get Folio</a>
+</aside>
+
+<main>
+  <header id="top" class="col hero">
+    <p class="meta">Version 1.0 · Free &amp; open source · macOS</p>
+    <h1>Read Markdown<br>like a book.</h1>
+    <p class="lede">Folio is a quiet Mac reader for .md files. Open a spec, mark it up with comments, and copy it back to your LLM in one go.</p>
+    <div class="ctas">
+      <a href="https://github.com/umate/folio/releases/latest" class="btn btn-accent">Download for Mac</a>
+      <a href="https://github.com/umate/folio" class="btn btn-light">★ Star on GitHub</a>
+    </div>
+    <p class="meta">Free and open source (MIT) · macOS 14+ · Apple Silicon &amp; Intel</p>
+  </header>
+
+  <section id="review" class="col">
+    <p class="asterism">⁂</p>
+    <h2>Comment and suggest edits.</h2>
+    <p>Select any passage and press C to leave a comment or E to suggest an edit. Comments sit in the margin beside their highlight. Edits show inline: the old words struck through, your version after them. The .md file itself is never touched.</p>
+    <p class="keys"><kbd>C</kbd> Comment <kbd>E</kbd> Suggest edit <kbd>Esc</kbd> Cancel</p>
+  </section>
+
+  <figure class="window" role="img" aria-label="Folio reviewing field-notes.md, with three comments in the margin and one suggested edit">
+    <div class="titlebar">
+      <span class="lights"><i></i><i></i><i></i></span>
+      <span class="file">field-notes.md</span>
+      <span class="count">3 comments · 1 edit</span>
+      <span class="pill">Copy changes <span>⌘⇧C</span></span>
+    </div>
+    <div class="doc">
+      <div class="doc-rail"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="doc-text">
+        <p class="meta">December 13, 2026 · 6 min read</p>
+        <h3 class="doc-title">Field Notes</h3>
+        <p class="doc-lede">Quiet tools for slow reading. A markdown viewer should feel like opening a well-set book, not launching software.</p>
+        <p><mark>Most of what we read on a screen arrives wrapped in interface:</mark><b>1</b> toolbars, tabs, panels that compete with the page. These notes collect what it takes to remove all of that and leave only the words, set well.</p>
+        <h4>Principles</h4>
+        <ul>
+          <li>Type first, chrome last.</li>
+          <li><mark>One document, one window.</mark><b>2</b></li>
+          <li>Press C on any selection to comment.</li>
+        </ul>
+        <p class="pull"><mark>“Software should get out of the way of the words.”</mark><b>3</b></p>
+        <h4 class="edit"><del>On quiet</del> <ins>On restraint</ins></h4>
+        <p>Quiet is not the absence of features. It is the decision about when each one appears. The rail on the left only darkens as you read.</p>
+      </div>
+      <div class="notes">
+        <div class="note" style="top: 160px"><span><b>1</b> You · just now</span>Too abstract. Name two concrete examples of interface clutter.</div>
+        <div class="note" style="top: 300px"><span><b>2</b> You · just now</span>Does this still hold in split view? Say what happens with two files.</div>
+        <div class="note" style="top: 392px"><span><b>3</b> You · just now</span>Attribute this or cut it. It reads like a slogan.</div>
+      </div>
+    </div>
+  </figure>
+
+  <section id="copy" class="col">
+    <p class="asterism">⁂</p>
+    <h2>Copy it back to your LLM.</h2>
+    <p>Press ⇧⌘C and the whole document lands on your clipboard with every note inline as CriticMarkup, plus a short prompt. Paste it into any chat. Remove the marks and you get your original file back, byte for byte.</p>
+    <div class="clip">
+      <div class="clip-bar"><span>Clipboard · 1 comment · 1 edit</span><span class="copied">Copied ✓</span></div>
+<pre><span class="dim">Revise using my comments. Keep my voice and
+leave unmarked text alone.</span>
+
+## Principles
+<span class="mark">- Type first, {~~chrome last~&gt;no chrome at all~~}.
+- {==One document, one window.==}{&gt;&gt;Why not tabs?&lt;&lt;}</span>
+- Folio reloads when the file changes.</pre>
+    </div>
+  </section>
+
+  <section id="get" class="col final">
+    <p class="asterism">⁂</p>
+    <h2 class="big">Get Folio for Mac.</h2>
+    <p class="lede">Free and open source. Drag it to Applications and double-click any .md file.</p>
+    <div class="ctas">
+      <a href="https://github.com/umate/folio/releases/latest" class="btn btn-accent">Download for Mac</a>
+      <a href="https://github.com/umate/folio" class="btn btn-light">★ Star on GitHub</a>
+    </div>
+    <p class="meta">macOS 14+ · Apple Silicon &amp; Intel</p>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>Folio · made by Art Studio LLC · © 2026</span>
+  <span class="spacer"></span>
+  <a href="https://github.com/umate/folio">GitHub</a>
+  <a href="https://github.com/umate/folio/blob/main/LICENSE">MIT License</a>
+</footer>
+
+<script>
+  // Rail: bars before the current section are read (ink), the current one is accent and labelled.
+  const bars = [...document.querySelectorAll('.rail a')];
+  const sections = bars.map(a => document.querySelector(a.hash));
+  const pct = document.createElement('small');
+  function update() {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    pct.textContent = Math.round(Math.min(1, scrollY / Math.max(1, max)) * 100) + '%';
+    let cur = 0;
+    sections.forEach((s, i) => { if (s.getBoundingClientRect().top < innerHeight / 2) cur = i; });
+    if (scrollY >= max - 2) cur = bars.length - 1;
+    bars.forEach((a, i) => {
+      a.className = i < cur ? 'read' : i === cur ? 'current' : '';
+      if (i === cur) a.append(pct);
+    });
+  }
+  addEventListener('scroll', update, { passive: true });
+  update();
+</script>
+</body>
+</html>

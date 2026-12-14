@@ -26,4 +26,26 @@ test:
 	xcodegen generate --quiet --spec macos/project.yml
 	xcodebuild test -project macos/Folio.xcodeproj -scheme Folio -derivedDataPath build -quiet $(SIGN)
 
-.PHONY: build install run test
+# Signed, notarized download on GitHub Releases: `make release VERSION=1.0`, from a clean, pushed main (the tag is
+# made on the remote's main). Needs DEVELOPMENT_TEAM, a Developer ID Application certificate, notary credentials
+# stored once with `xcrun notarytool store-credentials reel-notary --apple-id <email> --team-id <team>` (shared with
+# Reel), and the umate account in gh, used for the upload without switching the active gh account.
+release:
+	@test -n "$(VERSION)" -a -n "$(DEVELOPMENT_TEAM)" || { echo "usage: DEVELOPMENT_TEAM=<team> make release VERSION=1.0"; exit 1; }
+	xcodegen generate --quiet --spec macos/project.yml
+	xcodebuild -project macos/Folio.xcodeproj -scheme Folio -configuration Release -derivedDataPath build -quiet \
+		CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+		MARKETING_VERSION=$(VERSION) CURRENT_PROJECT_VERSION=$(VERSION)
+	rm -f build/Folio-$(VERSION).zip
+	ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip
+	xcrun notarytool submit build/Folio-$(VERSION).zip --keychain-profile reel-notary --wait
+	xcrun stapler staple "$(BUILT)" # fails unless Apple accepted the upload
+	rm build/Folio-$(VERSION).zip && ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip # re-zip with the ticket
+	GH_TOKEN=$$(gh auth token --user umate) gh release create v$(VERSION) build/Folio-$(VERSION).zip --repo umate/folio --title "Folio $(VERSION)" --generate-notes
+
+.PHONY: build install run test release site
+
+# Landing page: static files in website/, served by Cloudflare Workers (wrangler.jsonc). Pushes to main deploy it
+# once the Worker is connected to the repo in the Cloudflare dashboard; this deploys by hand. First run asks you to log in.
+site:
+	npx wrangler deploy

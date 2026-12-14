@@ -50,6 +50,8 @@ make run                      # build and open docs/samples/field-notes.md witho
 make run FILE=path/to/doc.md  # or any file
 make test                     # unit, snapshot and review-flow tests; snapshots land in /tmp/folio-snapshots
 make install                  # copy to ~/Applications and register it for .md files
+make release VERSION=1.0      # signed, notarized zip on GitHub Releases (see Makefile for setup)
+make site                     # deploy the landing page in website/ to Cloudflare
 ```
 
 Set `DEVELOPMENT_TEAM=<team ID>` to sign with your Apple Development identity.
