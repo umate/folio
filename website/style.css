@@ -85,9 +85,9 @@ kbd:not(:first-child) { margin-left: 14px; }
 .doc-rail i:nth-child(-n+3) { background: var(--ink); width: 14px; }
 .doc-rail i.on { width: 20px; height: 2px; background: var(--accent); }
 .doc-text p + p, .doc-text ul + p { margin-top: 10px; }
-.doc-title { font-size: 34px; margin: 6px 0 14px; }
+.doc-text .doc-title { font-family: var(--serif); color: var(--ink); font-size: 34px; line-height: 1.2; margin: 6px 0 14px; }
 .doc-lede { font-style: italic; font-size: 17px; color: var(--ink); margin-bottom: 18px; }
-.doc-text h4 { font-size: 19px; margin: 18px 0 8px; }
+.doc-text .doc-h { color: var(--ink); font-size: 19px; margin: 18px 0 8px; }
 .doc-text ul { list-style: none; margin: 0; padding: 0; }
 .doc-text li::before { content: "–"; color: var(--accent); margin-right: 10px; }
 .doc-text mark { background: var(--hilite); color: inherit; padding: 1px 0; }
