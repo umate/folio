@@ -48,10 +48,6 @@ struct FolioCommands: Commands {
                 .disabled(model?.marks.isEmpty ?? true)
         }
         CommandGroup(before: .toolbar) {
-            Button(model?.mode == .source ? "Show Reading View" : "Show Source") { model?.toggleMode() }
-                .keyboardShortcut("r")
-                .disabled(model == nil)
-            Divider()
             Picker("Appearance", selection: $prefs.appearance) {
                 ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
             }

@@ -22,28 +22,6 @@ final class SnapshotTests: XCTestCase {
         try await snapshot(url, "reference-dark", appearance: .darkAqua)
     }
 
-    func testSource() async throws {
-        let url = Self.repo.appendingPathComponent("docs/samples/markdown-reference.md")
-        try await snapshot(url, "source", appearance: .aqua) { $0.mode = .source }
-    }
-
-    /// PRD §14.3: toggling Read/Source keeps the same passage on screen.
-    func testToggleKeepsPassage() async throws {
-        let url = Self.repo.appendingPathComponent("docs/samples/markdown-reference.md")
-        try await snapshot(url, "source-tables", appearance: .aqua) { model in
-            let i = model.rail.firstIndex { $0.isHeading && $0.title == "Tables" }!
-            model.scroll(toRail: i)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-            model.toggleMode()
-        }
-        let text = try XCTUnwrap(lastPage?.string as NSString?)
-        let clip = try XCTUnwrap(lastPage?.enclosingScrollView?.contentView)
-        let lm = try XCTUnwrap(lastPage?.layoutManager)
-        let glyph = lm.glyphIndex(for: NSPoint(x: 10, y: clip.bounds.minY + 120 - lastPage!.textContainerOrigin.y), in: lastPage!.textContainer!)
-        let line = text.substring(with: text.lineRange(for: NSRange(location: lm.characterIndexForGlyph(at: glyph), length: 0)))
-        XCTAssertTrue(line.hasPrefix("## Tables"), "top of Source view: \(line)")
-    }
-
     /// A selection across lists and task items sits on the text, one band per line.
     func testSelection() async throws {
         let url = Self.repo.appendingPathComponent("docs/samples/markdown-reference.md")
@@ -55,8 +33,6 @@ final class SnapshotTests: XCTestCase {
             model.textView!.scrollRangeToVisible(NSRange(location: start, length: 0))
         }
     }
-
-    private var lastPage: PageTextView?
 
     private func snapshot(_ url: URL, _ name: String, appearance: NSAppearance.Name, size: NSSize = NSSize(width: 1200, height: 760),
                           configure: (ReaderModel) -> Void = { _ in }) async throws {
@@ -74,7 +50,6 @@ final class SnapshotTests: XCTestCase {
             configure(model)
             try await Task.sleep(for: .seconds(0.5))
         }
-        lastPage = page
         try Self.png(host, host.bounds, to: Self.out.appendingPathComponent("\(name).png"))
         try Self.png(page, page.bounds, to: Self.out.appendingPathComponent("\(name)-page.png"))
         window.close()

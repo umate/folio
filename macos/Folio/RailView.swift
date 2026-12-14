@@ -53,18 +53,20 @@ struct RailView: View {
                 .frame(width: width, height: current ? 2 : 1.25)
                 .overlay(alignment: .leading) {
                     if model.markedSections.contains(i) {
-                        Circle().fill(pal.accent.ui).frame(width: 3.5, height: 3.5).offset(x: -9)
+                        Circle().fill(pal.accent.ui).frame(width: 5, height: 5).offset(x: -10)
                     }
                 }
-            if current {
-                label(item.title, percent: true)
-            } else if hovered == i {
-                label(item.title, percent: false)
-            } else if quiet {
-                Text(item.title)
-                    .font(.newsreader(12, italic: true))
-                    .foregroundStyle(pal.accent.ui.opacity(0.45))
-                    .lineLimit(1)
+            if model.columnX - 96 >= 80 { // otherwise no room for a readable label next to the text: bars only
+                if current {
+                    label(item.title, percent: true)
+                } else if hovered == i {
+                    label(item.title, percent: false)
+                } else if quiet {
+                    Text(item.title)
+                        .font(.newsreader(12, italic: true))
+                        .foregroundStyle(pal.accent.ui.opacity(0.45))
+                        .lineLimit(1)
+                }
             }
         }
     }

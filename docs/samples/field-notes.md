@@ -13,7 +13,7 @@ Most of what we read on a screen arrives wrapped in interface: toolbars, tabs, p
 
 - Type first, chrome last.
 - One document, one window.
-- Press ⌘R to flip between reading and source.
+- Press ⌘+ or ⌘− to set the size, never the layout.
 
 > “Software should get out of the way of the words.”
 

@@ -18,21 +18,21 @@ Spec: `docs/prd.md`. Mockups: `docs/screenshots/`. Release and website setup cop
 Each ends with a build and a screenshot compared against the mockup.
 
 1. **Scaffold** — XcodeGen spec, Makefile (`install`, `test`, `release`, `site`), fonts, icon, `.md` document type. Double-clicking a `.md` opens a window.
-2. **Reader** — header (file name, Read/Source switch, Appearance button), centred 560–620 pt column, typography table from PRD §6, meta line from front matter, 5 themes × light/dark, Appearance popover, ⇧⌘L, View menu, settings persisted. Live reload keeping scroll.
+2. **Reader** — header (file name, Appearance button), centred 560–620 pt column, typography table from PRD §6, meta line from front matter, 5 themes × light/dark, Appearance popover (theme, light/dark, width), View menu, settings persisted. Live reload keeping scroll.
 3. **Every element** in `Ink — Light`: lists (markers per level, 2 pt spacing), task lists, blockquote, alerts, code blocks (header, copy, line numbers, highlighting), tables, images (+ missing placeholder), math, footnotes, `⁂` rule, `<details>`, highlight, kbd, sub/sup.
-4. **Source toggle and rail** — ⌘R keeps the same passage, tinted syntax marks; rail bars per section, current/read/unread, hover name, click to jump.
+4. **Rail** — rail bars per section, current/read/unread, hover name, click to jump.
 5. **Review mode** — selection toolbar (C / E), comment composer in the right margin, suggested edits inline, cards aligned to highlights, header count + Copy changes ⇧⌘C, CriticMarkup / notes-at-end, review prompt, storage in Application Support keyed by path, re-anchoring, Clear review with undo.
 6. **Ship** — `make release VERSION=1.0`, README, landing page, `make site`.
 
 ## Checking work
 
-`make test` renders windows offscreen to `/tmp/folio-snapshots` (window and full page, light and dark) for comparison with `docs/screenshots/`, and checks that ⌘R keeps the same passage. `ReviewFlowTests` runs select → comment → edit → copy → clear/undo on `docs/samples/field-notes.md` and saves `review-*.png` for comparison with the `Review` mockups. `docs/samples/markdown-reference.md` is the `Ink — Light` reference document.
+`make test` renders windows offscreen to `/tmp/folio-snapshots` (window and full page, light and dark) for comparison with `docs/screenshots/`. `ReviewFlowTests` runs select → comment → edit → copy → clear/undo on `docs/samples/field-notes.md` and saves `review-*.png` for comparison with the `Review` mockups. `docs/samples/markdown-reference.md` is the `Ink — Light` reference document.
 
 ## Status
 
 - [x] 1 Scaffold
 - [x] 2 Reader
 - [x] 3 Every element (remote images show a placeholder; an "allow for this file" action is still to do)
-- [x] 4 Source and rail
-- [x] 5 Review mode (Read mode only; the edit composer sits in the margin like the comment one; marks can't overlap)
+- [x] 4 Rail (Source mode was built, then removed: the reader isn't an editor)
+- [x] 5 Review mode (the edit composer sits in the margin like the comment one; marks can't overlap)
 - [ ] 6 Ship

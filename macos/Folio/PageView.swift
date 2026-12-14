@@ -144,6 +144,19 @@ final class PageTextView: NSTextView {
         hoverRange = r
     }
 
+    /// Copy leaves out code line numbers and code block headers, so code pastes clean.
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        let storage = textStorage!
+        let out = NSMutableAttributedString()
+        for r in selectedRanges.map(\.rangeValue) {
+            storage.enumerateAttribute(.folioNoCopy, in: r) { skip, part, _ in
+                if skip == nil { out.append(storage.attributedSubstring(from: part)) }
+            }
+        }
+        pboard.clearContents()
+        return pboard.writeObjects([out])
+    }
+
     /// C and E act on a selection (PRD §12).
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
@@ -201,8 +214,15 @@ final class PageLayoutManager: NSLayoutManager {
             enumerateLineFragments(forGlyphRange: glyphRange(forBoundingRect: rect, in: tc)) { fragment, _, _, line, _ in
                 guard fragment.intersection(rect).height > fragment.height * 0.4 else { return } // not just its spacing
                 // Place the band by the filled run's largest text, not a list marker, checkbox or footnote number.
-                let filled = NSIntersectionRange(self.characterRange(forGlyphRange: line, actualGlyphRange: nil), charRange)
+                var filled = NSIntersectionRange(self.characterRange(forGlyphRange: line, actualGlyphRange: nil), charRange)
                 guard filled.length > 0 else { return }
+                // Code line numbers and headers aren't copied, so the selection band skips them.
+                var startX = rect.minX, chrome = NSRange()
+                if storage.attribute(.folioNoCopy, at: filled.location, longestEffectiveRange: &chrome, in: filled) != nil {
+                    guard chrome.upperBound < filled.upperBound else { return } // the whole line is chrome
+                    filled = NSRange(location: chrome.upperBound, length: filled.upperBound - chrome.upperBound)
+                    startX = max(startX, fragment.minX + self.location(forGlyphAt: self.glyphIndexForCharacter(at: filled.location)).x)
+                }
                 var c = filled.location, font = NSFont.systemFont(ofSize: 1)
                 storage.enumerateAttribute(.font, in: filled) { value, r, _ in
                     if let f = value as? NSFont, f.pointSize > font.pointSize { font = f; c = r.location }
@@ -214,8 +234,8 @@ final class PageLayoutManager: NSLayoutManager {
                 // (it sits between thin spaces widened for this).
                 let pad = font.pointSize * 0.22
                 let side = stored && font.isFixedPitch ? Renderer.codeSide(font.pointSize) : 0 // inline code, not a selection
-                let band = NSRect(x: rect.minX + origin.x - side, y: baseline - font.capHeight - pad,
-                                  width: rect.width + 2 * side, height: font.capHeight - font.descender + 2 * pad)
+                let band = NSRect(x: startX + origin.x - side, y: baseline - font.capHeight - pad,
+                                  width: rect.maxX - startX + 2 * side, height: font.capHeight - font.descender + 2 * pad)
                 bands[fragment.minY] = bands[fragment.minY].map { $0.union(band) } ?? band
             }
         }

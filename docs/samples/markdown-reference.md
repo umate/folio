@@ -15,7 +15,7 @@ Body copy is set in Newsreader at 17 pt with a 1.6 line height, about 70 charact
 
 Inline: **bold**, *italic*, ~~struck~~, `code`, [a link](https://example.com), ==highlighted== and H<sub>2</sub>O / x<sup>2</sup>.
 
-Toggle source with <kbd>⌘</kbd> <kbd>R</kbd>
+Copy your review with <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd>
 
 ## Lists
 
@@ -34,7 +34,7 @@ Toggle source with <kbd>⌘</kbd> <kbd>R</kbd>
    2. Click a bar to jump there.
       1. The page scrolls in 200 ms.
       2. The heading flashes once so you land on it.
-3. Press ⌘R when you need the source.
+3. Comment where something needs to change.
 
 - [x] Pick a default theme
 - [ ] Ship version 1.0

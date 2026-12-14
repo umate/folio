@@ -19,7 +19,8 @@ install: build
 FILE ?= docs/samples/field-notes.md
 run: build
 	pkill -x Folio || true
-	open -a "$(CURDIR)/$(BUILT)" "$(FILE)"
+	for i in $$(seq 50); do pgrep -x Folio >/dev/null || break; sleep 0.1; done
+	open -a "$(CURDIR)/$(BUILT)" "$(FILE)" --args -ApplePersistenceIgnoreState YES # just FILE, not last session's windows
 
 test:
 	xcodegen generate --quiet --spec macos/project.yml

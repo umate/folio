@@ -9,6 +9,8 @@ extension NSAttributedString.Key {
     /// UTF-16 offset in the source file of the run's first character, so selections map back to source text.
     static let folioSrc = NSAttributedString.Key("folioSrc")
     static let folioMark = NSAttributedString.Key("folioMark") // review mark id on its highlight, badge or inline edit
+    /// Chrome that a text copy leaves out: code line numbers and the code block header.
+    static let folioNoCopy = NSAttributedString.Key("folioNoCopy")
 }
 
 /// One bar in the progress rail: a heading or a top-level block of body content.
@@ -18,7 +20,7 @@ struct RailItem: Equatable {
     var level: Int         // heading level; 0 for body blocks
     var weight: Int        // characters, used for bar length
     var location: Int      // character offset in the rendered text
-    var sourceLine: Int    // 1-based line in the file, for Read/Source switching
+    var sourceLine: Int    // 1-based line in the file, to keep the passage on screen across re-renders
 }
 
 struct RenderResult {
@@ -439,6 +441,7 @@ final class Renderer {
         copyAttrs[.cursor] = NSCursor.pointingHand
         head.append(NSAttributedString(string: "Copy", attributes: copyAttrs))
         appendParagraph(style: hps, head, ctx: inner)
+        out.addAttribute(.folioNoCopy, value: true, range: NSRange(location: out.length - head.length - 1, length: head.length + 1)) // with its newline
 
         // Lines with numbers.
         let codeStyle = Style(family: .mono, size: 13, color: pal.ink)
@@ -456,7 +459,9 @@ final class Renderer {
             && bodyLines[(c.range?.lowerBound.line ?? 1) - 1].trimmingCharacters(in: .whitespaces).hasPrefix("```") ? 1 : 0)
         for (i, line) in lines.enumerated() {
             baseline = baselineOffset(codeStyle, lineHeight: 1.6)
-            let row = NSMutableAttributedString(string: "\(i + 1)\t", attributes: attrs(numStyle))
+            var num = attrs(numStyle)
+            num[.folioNoCopy] = true
+            let row = NSMutableAttributedString(string: "\(i + 1)\t", attributes: num)
             var base = attrs(codeStyle)
             if let src = sourceOffset(SourceLocation(line: first + i, column: 1, source: nil)) { base[.folioSrc] = src }
             row.append(Highlighter.highlight(line, language: c.language, base: base, pal: pal))
@@ -474,7 +479,6 @@ final class Renderer {
         table.setContentWidth(100, type: .percentageValueType)
         table.collapsesBorders = true
         table.hidesEmptyCells = false
-        table.setWidth(18 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
 
         let rows: [[Table.Cell]] = [Array(t.head.cells)] + t.body.rows.map { Array($0.cells) }
         // Numeric columns are right-aligned.
@@ -502,6 +506,8 @@ final class Renderer {
             }
         }
         setLastParagraphSpacing(0)
+        // Space after the table. Table margins aren't honoured here, so an 18 pt empty line outside it.
+        appendParagraph(style: paragraph(Style(size: 18, color: pal.body), lineHeight: 1, after: 0, ctx: ctx), NSAttributedString(string: ""), ctx: ctx)
     }
 
     // MARK: Math, details, footnotes
@@ -714,7 +720,7 @@ final class Renderer {
                 // Thin spaces either side, widened so the code's background can grow sideways (PageLayoutManager).
                 var gap = attrs(s); gap[.kern] = Self.codeSide(cs.size * z) / 2
                 if codeInline {
-                    a[.backgroundColor] = pal.codebg
+                    a[.backgroundColor] = pal.page.blended(withFraction: 0.1, of: pal.accent) ?? pal.codebg // a light tint of the theme colour
                     result.append(NSAttributedString(string: "\u{2009}", attributes: gap))
                 }
                 if let start = sourceOffset(c.range?.lowerBound) { a[.folioSrc] = start + 1 } // past the backtick

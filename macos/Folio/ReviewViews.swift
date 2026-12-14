@@ -125,8 +125,12 @@ struct CommentCard: View {
                 Text("You · \(when)").font(.inter(11)).foregroundStyle(pal.mute.ui)
                 Spacer()
                 if hover {
-                    small(pal, "Edit") { model.open(mark.id) }
-                    small(pal, "Delete") { model.delete(mark.id) }
+                    Button { model.delete(mark.id) } label: {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(pal.mute.ui)
+                            .frame(width: 18, height: 18).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .help("Delete comment")
                 }
             }
             Text(mark.note)
@@ -136,7 +140,10 @@ struct CommentCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .contentShape(Rectangle())
-        .onTapGesture { model.scroll(toMark: mark.id) }
+        .onTapGesture { // click to edit, with its passage on the reading line
+            model.scroll(toMark: mark.id)
+            model.open(mark.id)
+        }
         .pointer()
         .onHover { hover = $0; model.hovered = $0 ? mark.id : (model.hovered == mark.id ? nil : model.hovered) }
     }
@@ -147,7 +154,7 @@ struct CommentCard: View {
     private static let relative = RelativeDateTimeFormatter()
 }
 
-/// The quiet text buttons on cards: Edit, Delete, Esc.
+/// The quiet text buttons on cards and the composer: Delete, Esc.
 private func small(_ pal: Palette, _ title: String, action: @escaping () -> Void) -> some View {
     Button(title, action: action).buttonStyle(.pressable).font(.inter(11)).foregroundStyle(pal.mute.ui)
 }
@@ -171,7 +178,7 @@ struct UnanchoredCard: View {
     }
 }
 
-/// Writes a comment or a suggested edit: Esc cancels, ⌘↵ saves (PRD §11.2, §11.3).
+/// Writes a comment or a suggested edit: Return saves, ⇧↵ or ⌘↵ adds a line, Esc cancels (PRD §11.2, §11.3).
 struct ComposerCard: View {
     @ObservedObject var model: ReaderModel
     let c: Composer
@@ -197,6 +204,16 @@ struct ComposerCard: View {
                 .lineSpacing(3)
                 .lineLimit(1...12)
                 .focused($focused)
+                .onKeyPress(.return, phases: .down) { press in
+                    // Return that confirms an input-method candidate (Japanese, Chinese…) belongs to the text field.
+                    if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+                    if !press.modifiers.isDisjoint(with: [.shift, .command]) {
+                        NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                    } else if canSave {
+                        model.saveComposer()
+                    }
+                    return .handled
+                }
             HStack(spacing: 10) {
                 if let id = c.id {
                     small(pal, "Delete") { model.delete(id) }
@@ -205,22 +222,20 @@ struct ComposerCard: View {
                 small(pal, "Esc") { model.cancelComposer() }
                     .keyboardShortcut(.cancelAction)
                 Button(action: model.saveComposer) {
-                    HStack(spacing: 6) {
-                        Text(c.kind == .comment ? "Comment" : "Suggest").font(.inter(11.5, 600))
-                        Text("⌘↵").font(.inter(10)).opacity(0.55)
-                    }
+                    Text(c.kind == .comment ? "Comment" : "Suggest").font(.inter(11.5, 600))
                     .foregroundStyle(pal.page.ui)
                     .padding(.horizontal, 11)
                     .frame(height: 22)
                     .background(Capsule().fill(pal.ink.ui))
                 }
                 .buttonStyle(.pressable)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(c.kind == .comment && c.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!canSave)
             }
         }
         .onAppear { focused = true }
     }
+
+    private var canSave: Bool { c.kind == .edit || !c.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var excerpt: String {
         let words = c.quote.split(whereSeparator: \.isWhitespace)
@@ -228,7 +243,7 @@ struct ComposerCard: View {
     }
 }
 
-/// Pinned above the margin cards: "3 comments · 1 edit    [Copy changes] 🗑" (PRD §11.4, §11.5).
+/// Bottom right of the window: "3 comments · 1 edit   Copy changes…  🗑" (PRD §11.4, §11.5).
 struct ReviewStrip: View {
     @ObservedObject var model: ReaderModel
     let pal: Palette
@@ -237,27 +252,19 @@ struct ReviewStrip: View {
     @State private var confirming = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 12) {
             Text(model.summary).foregroundStyle(pal.mute.ui)
-            Spacer()
             if confirming {
                 Text("Clear all?").foregroundStyle(pal.mute.ui)
                 Button("Clear") { confirming = false; model.clearReview(undo: undo) }
                     .font(.inter(11.5, 600)).foregroundStyle(pal.accent.ui)
                 Button("Cancel") { confirming = false }.foregroundStyle(pal.mute.ui)
             } else {
-                Button { preview = true } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "doc.on.doc").font(.system(size: 10, weight: .medium))
-                        Text("Copy changes").font(.inter(11.5, 600))
-                    }
+                Button("Copy changes…") { preview = true }
+                    .font(.inter(11.5, 600))
                     .foregroundStyle(pal.accent.ui)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(Capsule().fill(pal.accent.ui.opacity(0.1)))
-                }
-                .help("Preview and copy the document with your comments, ready to paste into an AI chat")
-                .popover(isPresented: $preview, arrowEdge: .bottom) { CopyPreview(model: model, pal: pal) { preview = false } }
+                    .help("Preview and copy the document with your comments, ready to paste into an AI chat")
+                    .popover(isPresented: $preview, arrowEdge: .top) { CopyPreview(model: model, pal: pal) { preview = false } }
                 Button { confirming = true } label: {
                     Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(pal.mute.ui)
                         .frame(width: 26, height: 26).contentShape(Rectangle()) // same box as the appearance button above it
@@ -267,8 +274,7 @@ struct ReviewStrip: View {
         }
         .font(.inter(11.5))
         .buttonStyle(.pressable)
-        .frame(width: MarginStack.width, height: 28)
-        .background(pal.page.ui)
+        .frame(height: 28)
         .task(id: confirming) {
             guard confirming else { return }
             try? await Task.sleep(for: .seconds(4))

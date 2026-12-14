@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum Mode { case read, source }
-
 /// The comment or edit being written in the right margin.
 struct Composer {
     var kind: Mark.Kind
@@ -17,9 +15,9 @@ struct Composer {
 @MainActor
 final class ReaderModel: ObservableObject {
     static let topInset: CGFloat = 92
-    static let anchorLine: CGFloat = 100 // where a kept passage sits, just below the header fade
+    /// The reading line, just below the header fade: jumps put their target here, and the rail's current section is the one at it.
+    static let anchorLine: CGFloat = 100
 
-    @Published var mode: Mode = .read
     @Published private(set) var rail: [RailItem] = []
     @Published private(set) var current = 0
     @Published private(set) var progress: Double = 0
@@ -46,11 +44,9 @@ final class ReaderModel: ObservableObject {
     let url: URL?
     private(set) var source: String
     private var result: RenderResult?
-    private var sourceLineStarts: [Int] = []
     private var railY: [CGFloat] = []
     private var renderKey = ""
-    private var renderBase = ""  // the part of the key that moves the text: source, style, mode
-    private var shownMode: Mode = .read  // what the text view shows, which lags `mode` until `apply`
+    private var renderBase = ""  // the part of the key that moves the text: source and style
     private var idle: Task<Void, Never>?
     private var expanded: Set<Int> = []
     private var lastStyle: (Palette, Bool, ThemeName, Double, CGFloat)?
@@ -63,13 +59,13 @@ final class ReaderModel: ObservableObject {
 
     var fileName: String { url?.lastPathComponent ?? "Untitled" }
 
-    /// Re-renders when the text, theme, zoom, width or mode changed, keeping the same passage on screen.
+    /// Re-renders when the text, theme, zoom or width changed, keeping the same passage on screen.
     func apply(palette: Palette, dark: Bool, theme: ThemeName, zoom: Double, width: CGFloat) {
         lastStyle = (palette, dark, theme, zoom, width)
         let z = CGFloat(zoom)
         // Render for the column the window actually has room for, so images and code tab stops fit it.
         let column = fittedColumn(width * z) / z
-        let base = "\(source.hashValue)|\(theme)|\(dark)|\(zoom)|\(column)|\(mode)"
+        let base = "\(source.hashValue)|\(theme)|\(dark)|\(zoom)|\(column)"
         let key = base + "|\(expanded.sorted())|\(marks.map { "\($0.id)\($0.note)" })"
         guard key != renderKey, let tv = textView else { return }
         // Only details or marks changed: keep the exact scroll position. Otherwise keep the same passage.
@@ -77,22 +73,13 @@ final class ReaderModel: ObservableObject {
         let anchor = topSourceLine()
         renderKey = key
         renderBase = base
-        shownMode = mode
 
-        let text: NSMutableAttributedString
-        if mode == .read {
-            var r = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded, column: column).render(source, modified: modificationDate)
-            text = NSMutableAttributedString(attributedString: r.text)
-            decorate(text, rail: &r.rail, palette: palette, zoom: z)
-            result = r
-        } else {
-            let (s, starts) = SourceRenderer.render(source, palette: palette, zoom: z)
-            sourceLineStarts = starts
-            text = NSMutableAttributedString(attributedString: s)
-            composer = nil // review is a Read mode activity (PRD §11.1)
-        }
+        var r = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded, column: column).render(source, modified: modificationDate)
+        let text = NSMutableAttributedString(attributedString: r.text)
+        decorate(text, rail: &r.rail, palette: palette, zoom: z)
+        result = r
         tv.columnWidth = width * z
-        tv.reviewing = mode == .read && (!marks.isEmpty || composer != nil)
+        tv.reviewing = !marks.isEmpty || composer != nil
         tv.backgroundColor = palette.page
         tv.selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
         tv.linkTextAttributes = [.foregroundColor: palette.accent, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
@@ -113,8 +100,7 @@ final class ReaderModel: ObservableObject {
 
     private func fittedColumn(_ preferred: CGFloat) -> CGFloat {
         guard let tv = textView, tv.frame.width > 0 else { return preferred }
-        let reviewing = mode == .read && (!marks.isEmpty || composer != nil)
-        return PageTextView.place(in: tv.frame.width, column: preferred, reviewing: reviewing).width
+        return PageTextView.place(in: tv.frame.width, column: preferred, reviewing: !marks.isEmpty || composer != nil).width
     }
 
     /// Also called after a resize: a no-op unless the column the window has room for changed.
@@ -135,13 +121,9 @@ final class ReaderModel: ObservableObject {
     func layoutChanged() {
         guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
         lm.ensureLayout(for: tc)
-        // The rail stays in Source mode, mapped through each block's source line.
         if let r = result {
             rail = r.rail
-            railY = r.rail.map { item in
-                if mode == .read { return y(ofCharacter: item.location) }
-                return y(ofCharacter: sourceLineStarts.isEmpty ? 0 : sourceLineStarts[min(item.sourceLine - 1, sourceLineStarts.count - 1)])
-            }
+            railY = r.rail.map { y(ofCharacter: $0.location) }
         }
         markY = markRanges.mapValues { y(ofCharacter: $0.location) }
         if let r = composeRange { composer?.y = y(ofCharacter: r.location) } else if let id = composer?.id, let y = markY[id] { composer?.y = y }
@@ -164,8 +146,8 @@ final class ReaderModel: ObservableObject {
         let maxScroll = max(1, tv.frame.height - height)
         scrollTop = top
         progress = min(1, max(0, top / maxScroll))
-        // The current section is the last one starting above a third of the way down the window.
-        let line = top + height * 0.33
+        // The current section is the last one starting at or above the reading line.
+        let line = top + Self.anchorLine + 1
         current = max(0, (railY.lastIndex(where: { $0 <= line }) ?? 0))
         if top >= maxScroll - 1, !railY.isEmpty { current = railY.count - 1 }
 
@@ -179,8 +161,8 @@ final class ReaderModel: ObservableObject {
 
     func scroll(toRail index: Int) {
         guard railY.indices.contains(index) else { return }
-        scroll(toY: railY[index] - 40, animated: true)
-        if mode == .read { flash(location: rail[index].location) }
+        scroll(toY: railY[index] - Self.anchorLine, animated: true)
+        flash(location: rail[index].location)
     }
 
     private func scroll(toY y: CGFloat, animated: Bool) {
@@ -213,7 +195,7 @@ final class ReaderModel: ObservableObject {
         }
     }
 
-    // MARK: Read / Source mapping
+    // MARK: Keeping the passage on screen across re-renders
 
     /// The source line of the passage at the top of the window.
     private func topSourceLine() -> Int? {
@@ -222,26 +204,12 @@ final class ReaderModel: ObservableObject {
         let point = NSPoint(x: 0, y: clip.bounds.minY + Self.anchorLine - tv.textContainerOrigin.y)
         let glyph = lm.glyphIndex(for: point, in: tc)
         let char = lm.characterIndexForGlyph(at: glyph)
-        if shownMode == .read {
-            return result?.rail.last(where: { $0.location <= char })?.sourceLine
-        }
-        return (sourceLineStarts.lastIndex(where: { $0 <= char }) ?? 0) + 1
+        return result?.rail.last(where: { $0.location <= char })?.sourceLine
     }
 
     private func scroll(toSourceLine line: Int, animated: Bool) {
-        let char: Int
-        if mode == .read {
-            guard let item = result?.rail.last(where: { $0.sourceLine <= line }) else { return }
-            char = item.location
-        } else {
-            guard !sourceLineStarts.isEmpty else { return }
-            char = sourceLineStarts[min(max(0, line - 1), sourceLineStarts.count - 1)]
-        }
-        scroll(toY: y(ofCharacter: char) - Self.anchorLine, animated: animated)
-    }
-
-    func toggleMode() {
-        mode = mode == .read ? .source : .read
+        guard let item = result?.rail.last(where: { $0.sourceLine <= line }) else { return }
+        scroll(toY: y(ofCharacter: item.location) - Self.anchorLine, animated: animated)
     }
 
     // MARK: Actions
@@ -371,9 +339,9 @@ final class ReaderModel: ObservableObject {
         selectionBox = rect.offsetBy(dx: tv.textContainerOrigin.x, dy: tv.textContainerOrigin.y)
     }
 
-    /// The source text under the selection, in Read mode, unless it overlaps a mark already there.
+    /// The source text under the selection, unless it overlaps a mark already there.
     private func selectedSource() -> NSRange? {
-        guard shownMode == .read, let tv = textView, let storage = tv.textStorage else { return nil }
+        guard let tv = textView, let storage = tv.textStorage else { return nil }
         let r = tv.selectedRange()
         guard r.length > 0, let src = Review.sourceRange(ofRendered: r, in: storage), src.length > 0 else { return nil }
         let ns = source as NSString
@@ -450,7 +418,7 @@ final class ReaderModel: ObservableObject {
 
     func scroll(toMark id: UUID) {
         guard let y = markY[id] else { return }
-        scroll(toY: y - 120, animated: true)
+        scroll(toY: y - Self.anchorLine, animated: true)
     }
 
     /// Hovering a card darkens its highlight.

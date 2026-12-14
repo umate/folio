@@ -2,7 +2,7 @@
 
 A minimal, beautifully typeset Markdown reader for macOS, with a local review mode: read a document, mark it up with comments and suggested edits, then copy the marked-up Markdown to paste back into an LLM.
 
-Design source: `markdown-viewer-mac.pen` (frames: `Folio — Read`, `Folio — Source`, `Folio — Appearance`, `Ink — Light`, `Ink — Dark`, `Review 1–4`, `Folio App Icon`).
+Design source: `markdown-viewer-mac.pen` (frames: `Folio — Read`, `Folio — Appearance`, `Ink — Light`, `Ink — Dark`, `Review 1–4`, `Folio App Icon`).
 
 ---
 
@@ -13,7 +13,7 @@ Markdown files (notes, specs, LLM output) open in editors or IDEs full of chrome
 ## 2. Goals
 
 1. Open any `.md` file and read it like a well-set book page, with nothing else on screen.
-2. Flip between rendered and raw Markdown instantly.
+2. Adjust the reading column (four widths) and zoom without losing your place.
 3. Show reading position at a glance without a scrollbar.
 4. Let the user comment on and suggest edits to any passage, locally, without changing the file.
 5. One action copies the whole document with all comments and edits inline, ready to paste into an LLM.
@@ -49,7 +49,7 @@ Design: `Folio — Read`.
 - Standard macOS window, **no separate toolbar or title bar band**. One merged header row (52 pt) sits over the page:
   - Left: traffic lights.
   - Centre: file name (Inter 12, muted).
-  - Right, in order: `⌘R` hint (only without a review), **Read / Source** switch, **Appearance** button. Review actions live above the margin cards (§11.4).
+  - Right: the **Appearance** button. Review actions sit at the bottom right (§11.4).
 - The header has no fill or divider; content scrolls under it with a soft fade from the page colour.
 - Bottom of the window fades the content into the page colour.
 - No status bar.
@@ -72,14 +72,9 @@ Design: `Folio — Read`, `Ink — Light`.
   | Code | JetBrains Mono | 13–14 | use IBM Plex Mono where ligatures would change meaning |
 - Meta line above H1 (from front matter or file dates): date · reading time · tags.
 
-## 7. Read / Source toggle
+## 7. No Source mode
 
-Design: `Folio — Read`, `Folio — Source`.
-
-- Segmented switch in the header: **Read | Source**. Shortcut **⌘R** toggles.
-- Source mode shows the raw Markdown in the same column and position, monospaced (JetBrains Mono 14 / 1.65), with syntax marks (`#`, `-`, `>`, `*`, backticks) tinted in the accent colour and headings in bold.
-- Toggling keeps the reader on the same passage (map scroll position by block).
-- Source is read-only in v1.
+Removed: Folio is a reader, not an editor, and a Read / Source switch confused more than it helped. To see the raw Markdown, open the file in an editor.
 
 ## 8. Progress rail
 
@@ -91,7 +86,8 @@ Design: left edge of every reading frame.
 - The main sections (the highest heading level used more than once) keep a faded label (accent, ~45%), spaced so labels never collide; the current and hovered sections win.
 - Labels truncate with "…" before the text column. The whole rail shows a pointer cursor.
 - Hover a bar → show its section name. Click a bar → smooth-scroll (~200 ms) to that section; the heading flashes once.
-- When a review exists, a small accent dot sits next to each bar that contains a comment.
+- When a review exists, an accent dot (5 pt) sits next to each bar that contains a comment.
+- One **reading line**, just below the header (100 pt from the top), drives everything: the current section is the one at that line, and clicking a bar or a comment card scrolls its target to it, so the rail always marks what you jumped to.
 - Open question: always visible vs. fade in while scrolling and fade out after ~1.5 s idle.
 
 ## 9. Supported Markdown
@@ -99,15 +95,15 @@ Design: left edge of every reading frame.
 Design: `Ink — Light` (reference document showing every element).
 
 - Headings H1–H6.
-- Inline: bold, italic, strikethrough, inline code (tinted pill), links (accent, underlined), `==highlight==`, sub/superscript, `<kbd>` keys (key-cap style).
+- Inline: bold, italic, strikethrough, inline code (pill tinted with the theme colour at ~10%, with side padding), links (accent, underlined), `==highlight==`, sub/superscript, `<kbd>` keys (key-cap style).
 - Lists with **tight spacing (2 pt between items)** and nesting up to 4+ levels:
   - Bullets: level 1 `—` (accent), level 2 `◦`, level 3 `·`, level 4 `–` (muted). Indent 26 pt per level.
   - Ordered: `1.` → `a.` → `i.`; markers in Inter 13; text aligns past the widest marker.
   - Task lists: 15 pt rounded checkboxes; checked = accent fill + white check, text muted and struck through; nesting supported.
 - Blockquote: 2 pt left rule, italic serif, optional citation line.
 - GitHub alerts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` → tinted card with icon + label in accent.
-- Code blocks: rounded card, header with language label and **Copy** button, line numbers, syntax highlighting (keywords accent, strings green, comments muted).
-- Tables: header in small uppercase Inter, thin accent rule under header (0.75 pt, 60%), hairline row dividers, numeric columns right-aligned, monospace for code-like cells.
+- Code blocks: rounded card, header with language label and **Copy** button, line numbers (never selected or copied: a text copy gives just the code), syntax highlighting (keywords accent, strings green, comments muted).
+- Tables: header in small uppercase Inter, thin accent rule under header (0.75 pt, 60%), hairline row dividers, numeric columns right-aligned, monospace for code-like cells, 18 pt of space after.
 - Images: full column width, 6 pt radius, centred italic caption from alt/title. Missing image → dashed placeholder with icon, path and "File not found next to this document". Remote images load only after the user allows them for that file.
 - Math: inline `$…$` and display `$$…$$`, display math centred with optional equation number.
 - Footnotes: superscript marker; notes collected at the end; hover marker shows a popover.
@@ -162,11 +158,11 @@ Other themes (light / dark — page, ink, accent):
 Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 
 ### 11.1 Select
-- Selecting text in Read mode shows a floating dark toolbar above the selection: **Comment `C`** and **Suggest edit `E`**.
+- Selecting text shows a floating dark toolbar above the selection: **Comment `C`** and **Suggest edit `E`**.
 
 ### 11.2 Comment
 - The selection turns into a yellow highlight (`hilite`).
-- A comment composer opens in the **right margin**, aligned with the highlight: numbered badge, quoted excerpt, text field, **Esc** to cancel, **Comment ⌘↵** to save.
+- A comment composer opens in the **right margin**, aligned with the highlight: numbered badge, quoted excerpt, text field, **Esc** to cancel, **Return** to save (⇧↵ or ⌘↵ for a new line).
 
 ### 11.3 Suggest edit
 - Opens an inline field prefilled with the selected text. Saved edits render inline as ~~old~~ (muted, struck) followed by new text (accent, underlined).
@@ -174,8 +170,8 @@ Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 ### 11.4 Reviewing
 - Each comment: highlight in text + small numbered accent badge at the end of the highlight + card in the right margin ("You · just now", comment text). Cards stack without overlapping and stay aligned to their highlight.
 - Rail shows a dot next to sections with comments.
-- A strip pinned above the margin cards shows **"3 comments · 1 edit"**, a **Copy changes** button (accent text on a soft accent capsule) and a trash icon. Read mode only. The card column and the strip line up with the header controls (18 pt from the window edge).
-- Click a card → scroll to its highlight; hover → emphasise the pair. Cards can be edited or deleted.
+- The bottom-right corner of the window shows **"3 comments · 1 edit"**, **Copy changes…** (plain accent text) and a trash icon, right-aligned with the header controls (18 pt from the window edge). The card column lines up with them too.
+- Click a card → scroll its highlight to the reading line and edit it; hover → emphasise the pair and show an **×** that deletes it.
 
 ### 11.5 Copy changes
 - **Copy changes** opens a small popover: one line saying what is copied, a monospace preview of the clipboard text and a **Copy** button (Return). Copying closes it and the header file name reads "Copied 3 comments · 1 edit" for ~1.5 s.
@@ -195,10 +191,9 @@ Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 
 | Action | Shortcut |
 |---|---|
-| Toggle Read / Source | ⌘R |
 | Comment on selection | C (with selection) |
 | Suggest edit on selection | E (with selection) |
-| Save comment / edit | ⌘↵ |
+| Save comment / edit | Return |
 | Cancel composer | Esc |
 | Copy changes | ⇧⌘C |
 | Open | ⌘O |
@@ -219,7 +214,7 @@ Design: `Folio App Icon`.
 
 1. Double-clicking a `.md` file in Finder opens it in Folio with the reading view, Ink theme, matching the system appearance.
 2. Every element in the reference document (`Ink — Light`) renders as designed in both light and dark.
-3. ⌘R toggles Read/Source in < 100 ms on a 5,000-word document and keeps the same passage on screen.
+3. Changing theme, zoom or width on a 5,000-word document keeps the same passage on screen.
 4. The progress rail reflects scroll position, and clicking a bar jumps to that section.
 5. Appearance popover switches Auto/Light/Dark and theme instantly; choice persists across launches.
 6. A user can add, edit and delete comments and suggested edits; they persist after quitting and reopening the file.

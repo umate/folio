@@ -18,10 +18,11 @@ struct ReaderView: View {
             PageView(model: model)
             review
             fades
-            if model.mode == .read, !model.marks.isEmpty {
+            if !model.marks.isEmpty {
                 ReviewStrip(model: model, pal: pal)
-                    .offset(x: model.marginX, y: 52)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(.trailing, 18) // the trash sits under the Aa button
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
             if !model.rail.isEmpty {
                 RailView(model: model, pal: pal)
@@ -50,7 +51,6 @@ struct ReaderView: View {
         .onChange(of: prefs.zoom) { refresh() }
         .onChange(of: prefs.width) { refresh() }
         .onChange(of: scheme) { refresh() }
-        .onChange(of: model.mode) { refresh() }
         .task { await watchFile() }
     }
 
@@ -75,7 +75,7 @@ struct ReaderView: View {
     /// Margin cards and the selection toolbar, scrolling with the page.
     private var review: some View {
         ZStack(alignment: .topLeading) {
-            if model.mode == .read, !model.marks.isEmpty || model.composer != nil {
+            if !model.marks.isEmpty || model.composer != nil {
                 MarginView(model: model, pal: pal)
                     .offset(x: model.marginX, y: -model.scrollTop)
             }
@@ -103,12 +103,6 @@ struct ReaderView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Spacer()
-            if model.marks.isEmpty {
-                Text("⌘R")
-                    .font(.inter(10))
-                    .foregroundStyle(pal.mute.ui)
-            }
-            ModeSwitch(mode: $model.mode, pal: pal)
             AppearanceButton(pal: pal, active: showAppearance) { showAppearance.toggle() }
         }
         .overlay {
@@ -121,37 +115,6 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 18)
         .frame(height: 52)
-    }
-}
-
-/// Read | Source segmented switch.
-struct ModeSwitch: View {
-    @Binding var mode: Mode
-    let pal: Palette
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment("Read", .read)
-            segment("Source", .source)
-        }
-        .padding(2)
-        .background(Capsule().fill(pal.switchbg.ui))
-    }
-
-    private func segment(_ title: String, _ value: Mode) -> some View {
-        let on = mode == value
-        return Text(title)
-            .font(.inter(11, on ? 500 : 400))
-            .foregroundStyle(on ? pal.ink.ui : pal.mute.ui)
-            .padding(.horizontal, 11)
-            .frame(height: 20)
-            .background {
-                if on {
-                    Capsule().fill(pal.seg.ui).overlay(Capsule().strokeBorder(pal.line.ui))
-                }
-            }
-            .contentShape(Capsule())
-            .onClick { withAnimation(.easeOut(duration: 0.12)) { mode = value } }
     }
 }
 
