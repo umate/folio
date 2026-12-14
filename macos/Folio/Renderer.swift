@@ -25,7 +25,6 @@ struct RenderResult {
     let text: NSAttributedString
     var rail: [RailItem]
     let codeBlocks: [String]
-    let words: Int
 }
 
 /// Front matter: hidden from the page; title/date/tags feed the meta line (PRD §9).
@@ -80,7 +79,10 @@ final class Renderer {
         var quote = false
     }
 
-    static let column: CGFloat = 600
+    static let column: CGFloat = 600 // the Normal width
+    /// Side padding of an inline code background, for its font size.
+    static func codeSide(_ size: CGFloat) -> CGFloat { (size * 0.3).rounded() }
+    private let column: CGFloat
 
     let pal: Palette
     let z: CGFloat
@@ -100,7 +102,8 @@ final class Renderer {
     private var sourceLineStarts: [Int] = []  // UTF-16 offset of each line of the file
     private var bodyLines: [Substring] = []    // the parsed (preprocessed) body, for converting cmark's UTF-8 columns
 
-    init(palette: Palette, zoom: CGFloat, baseURL: URL?, expanded: Set<Int> = []) {
+    init(palette: Palette, zoom: CGFloat, baseURL: URL?, expanded: Set<Int> = [], column: CGFloat = Renderer.column) {
+        self.column = column
         self.expanded = expanded
         pal = palette
         z = zoom
@@ -143,7 +146,7 @@ final class Renderer {
         for b in blocks { block(b, Ctx()) }
         footnotes()
         trimTrailingNewline()
-        return RenderResult(text: out, rail: rail, codeBlocks: codeBlocks, words: words)
+        return RenderResult(text: out, rail: rail, codeBlocks: codeBlocks)
     }
 
     // MARK: Blocks
@@ -423,7 +426,7 @@ final class Renderer {
         card.setWidth(18 * z, type: .absoluteValueType, for: .margin, edge: .maxY)
         var inner = ctx
         inner.blocks.append(card)
-        let right = Self.column * z - 30 * z
+        let right = column * z - 30 * z
 
         // Header: language label and a Copy link.
         let headStyle = Style(family: .mono, size: 11, color: pal.mute)
@@ -487,8 +490,8 @@ final class Renderer {
                 cell.setWidth(7 * z, type: .absoluteValueType, for: .padding, edge: .maxY)
                 cell.setWidth(col == 0 ? 0 : 6 * z, type: .absoluteValueType, for: .padding, edge: .minX)
                 cell.setWidth(col == cols - 1 ? 0 : 6 * z, type: .absoluteValueType, for: .padding, edge: .maxX)
-                cell.setWidth(r == 0 ? 1.2 * z : 0.5 * z, type: .absoluteValueType, for: .border, edge: .maxY)
-                cell.setBorderColor(r == 0 ? pal.ink : pal.line, for: .maxY)
+                cell.setWidth(r == 0 ? 0.75 * z : 0.5 * z, type: .absoluteValueType, for: .border, edge: .maxY)
+                cell.setBorderColor(r == 0 ? pal.accent.withAlphaComponent(0.6) : pal.line, for: .maxY)
 
                 let s = r == 0 ? Style(family: .sans, size: 10, weight: 500, color: pal.mute, tracking: 0.6) : Style(size: 15, color: pal.body)
                 var inner = ctx
@@ -557,7 +560,7 @@ final class Renderer {
             return
         }
         equations += 1
-        let width = Self.column * z
+        let width = column * z
         let s = Style(color: pal.ink)
         let ps = with(paragraph(s, lineHeight: 1, before: 8, after: 22, ctx: ctx)) {
             $0.minimumLineHeight = 0
@@ -626,7 +629,7 @@ final class Renderer {
     // MARK: Images
 
     private func figure(_ img: Markdown.Image, _ ctx: Ctx) {
-        let width = Self.column * z - ctx.indent
+        let width = column * z - ctx.indent
         let path = img.source ?? ""
         let url = URL(string: path).flatMap { $0.scheme == nil ? nil : $0 } ?? baseURL.map { URL(fileURLWithPath: path, relativeTo: $0.deletingLastPathComponent()) }
         let caption = img.title ?? img.plainText
@@ -708,13 +711,15 @@ final class Renderer {
             case let c as InlineCode:
                 var cs = s; cs.family = .mono; cs.size = s.size * 0.8; cs.color = pal.ink; cs.weight = 400; cs.italic = false
                 var a = attrs(cs)
+                // Thin spaces either side, widened so the code's background can grow sideways (PageLayoutManager).
+                var gap = attrs(s); gap[.kern] = Self.codeSide(cs.size * z) / 2
                 if codeInline {
                     a[.backgroundColor] = pal.codebg
-                    result.append(NSAttributedString(string: "\u{2009}", attributes: attrs(s)))
+                    result.append(NSAttributedString(string: "\u{2009}", attributes: gap))
                 }
                 if let start = sourceOffset(c.range?.lowerBound) { a[.folioSrc] = start + 1 } // past the backtick
                 result.append(NSAttributedString(string: c.code, attributes: a))
-                if codeInline { result.append(NSAttributedString(string: "\u{2009}", attributes: attrs(s))) }
+                if codeInline { result.append(NSAttributedString(string: "\u{2009}", attributes: gap)) }
             case let l as Link:
                 let start = result.length
                 var s = s; s.color = pal.accent

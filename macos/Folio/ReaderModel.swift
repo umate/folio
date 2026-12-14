@@ -24,7 +24,7 @@ final class ReaderModel: ObservableObject {
     @Published private(set) var current = 0
     @Published private(set) var progress: Double = 0
     @Published private(set) var scrolling = false
-    @Published var copiedCode = false
+    @Published private(set) var flash: String? // briefly replaces the file name: "Code copied"
     @Published private(set) var scrollTop: CGFloat = 0
 
     // Review (PRD §11)
@@ -35,9 +35,9 @@ final class ReaderModel: ObservableObject {
     @Published private(set) var unanchored: [Mark] = []
     @Published private(set) var markedSections: Set<Int> = []
     @Published private(set) var marginX: CGFloat = 0
+    @Published private(set) var columnX: CGFloat = 0
     @Published var hovered: UUID? { didSet { emphasise() } }
-    @Published var copied = false
-    @Published var showCopyPanel = false
+    private var flashTask: Task<Void, Never>?
     private var markRanges: [UUID: NSRange] = [:]
     private var numbers: [UUID: Int] = [:]  // comment badges, in document order
     private var composeRange: NSRange?
@@ -53,7 +53,7 @@ final class ReaderModel: ObservableObject {
     private var shownMode: Mode = .read  // what the text view shows, which lags `mode` until `apply`
     private var idle: Task<Void, Never>?
     private var expanded: Set<Int> = []
-    private var lastStyle: (Palette, Bool, ThemeName, Double)?
+    private var lastStyle: (Palette, Bool, ThemeName, Double, CGFloat)?
 
     init(text: String, url: URL?) {
         source = text
@@ -63,10 +63,13 @@ final class ReaderModel: ObservableObject {
 
     var fileName: String { url?.lastPathComponent ?? "Untitled" }
 
-    /// Re-renders when the text, theme, zoom or mode changed, keeping the same passage on screen.
-    func apply(palette: Palette, dark: Bool, theme: ThemeName, zoom: Double) {
-        lastStyle = (palette, dark, theme, zoom)
-        let base = "\(source.hashValue)|\(theme)|\(dark)|\(zoom)|\(mode)"
+    /// Re-renders when the text, theme, zoom, width or mode changed, keeping the same passage on screen.
+    func apply(palette: Palette, dark: Bool, theme: ThemeName, zoom: Double, width: CGFloat) {
+        lastStyle = (palette, dark, theme, zoom, width)
+        let z = CGFloat(zoom)
+        // Render for the column the window actually has room for, so images and code tab stops fit it.
+        let column = fittedColumn(width * z) / z
+        let base = "\(source.hashValue)|\(theme)|\(dark)|\(zoom)|\(column)|\(mode)"
         let key = base + "|\(expanded.sorted())|\(marks.map { "\($0.id)\($0.note)" })"
         guard key != renderKey, let tv = textView else { return }
         // Only details or marks changed: keep the exact scroll position. Otherwise keep the same passage.
@@ -76,10 +79,9 @@ final class ReaderModel: ObservableObject {
         renderBase = base
         shownMode = mode
 
-        let z = CGFloat(zoom)
         let text: NSMutableAttributedString
         if mode == .read {
-            var r = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded).render(source, modified: modificationDate)
+            var r = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded, column: column).render(source, modified: modificationDate)
             text = NSMutableAttributedString(attributedString: r.text)
             decorate(text, rail: &r.rail, palette: palette, zoom: z)
             result = r
@@ -89,13 +91,14 @@ final class ReaderModel: ObservableObject {
             text = NSMutableAttributedString(attributedString: s)
             composer = nil // review is a Read mode activity (PRD §11.1)
         }
-        tv.columnWidth = Renderer.column * z
+        tv.columnWidth = width * z
         tv.reviewing = mode == .read && (!marks.isEmpty || composer != nil)
         tv.backgroundColor = palette.page
         tv.selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
         tv.linkTextAttributes = [.foregroundColor: palette.accent, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         tv.setFrameSize(tv.frame.size) // re-centre for the new column width
         tv.textStorage?.setAttributedString(text)
+        tv.hoverRange = nil
         // A comment being written keeps its passage highlighted in the new text.
         composeRange = composer.flatMap { c in
             c.id == nil ? Review.renderedRange(of: NSRange(location: c.offset, length: (c.quote as NSString).length), in: text) : nil
@@ -108,8 +111,15 @@ final class ReaderModel: ObservableObject {
         }
     }
 
-    private func rerender() {
-        if let (p, d, t, z) = lastStyle { apply(palette: p, dark: d, theme: t, zoom: z) }
+    private func fittedColumn(_ preferred: CGFloat) -> CGFloat {
+        guard let tv = textView, tv.frame.width > 0 else { return preferred }
+        let reviewing = mode == .read && (!marks.isEmpty || composer != nil)
+        return PageTextView.place(in: tv.frame.width, column: preferred, reviewing: reviewing).width
+    }
+
+    /// Also called after a resize: a no-op unless the column the window has room for changed.
+    func rerender() {
+        if let (p, d, t, z, w) = lastStyle { apply(palette: p, dark: d, theme: t, zoom: z, width: w) }
     }
 
     func setSource(_ text: String) {
@@ -135,6 +145,7 @@ final class ReaderModel: ObservableObject {
         }
         markY = markRanges.mapValues { y(ofCharacter: $0.location) }
         if let r = composeRange { composer?.y = y(ofCharacter: r.location) } else if let id = composer?.id, let y = markY[id] { composer?.y = y }
+        columnX = tv.columnX
         marginX = tv.columnX + tv.columnFrameWidth + PageTextView.gap
         selectionChanged()
         scrolled()
@@ -244,10 +255,15 @@ final class ReaderModel: ObservableObject {
         guard let r = result, r.codeBlocks.indices.contains(index) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(r.codeBlocks[index], forType: .string)
-        copiedCode = true
-        Task { [weak self] in
+        show("Code copied")
+    }
+
+    private func show(_ message: String) {
+        flash = message
+        flashTask?.cancel()
+        flashTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
-            self?.copiedCode = false
+            if !Task.isCancelled { self?.flash = nil }
         }
     }
 
@@ -429,7 +445,6 @@ final class ReaderModel: ObservableObject {
             MainActor.assumeIsolated { model.save(old + model.marks.filter { m in !old.contains { $0.id == m.id } }) }
         }
         undo?.setActionName("Clear Review")
-        showCopyPanel = false
         save([])
     }
 
@@ -449,8 +464,7 @@ final class ReaderModel: ObservableObject {
     }
 
     func exportText() -> String {
-        let p = Prefs.shared
-        return Review.export(source: source, marks: marks, format: p.exportFormat, prompt: p.includePrompt ? p.prompt : nil)
+        Review.export(source: source, marks: marks, prompt: Review.prompt)
     }
 
     /// ⇧⌘C: the whole document with the review, on the clipboard.
@@ -458,13 +472,6 @@ final class ReaderModel: ObservableObject {
         guard !marks.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(exportText(), forType: .string)
-        copied = true
-        showCopyPanel = true
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            self?.copied = false
-        }
+        show("Copied \(summary)")
     }
-
-    var words: Int { result?.words ?? 0 }
 }

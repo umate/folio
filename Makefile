@@ -15,8 +15,14 @@ install: build
 	cp -R "$(BUILT)" "$(APP)"
 	$(LSREGISTER) -f "$(APP)"
 
+# Try a change without installing: quits any running Folio, then opens FILE in the fresh build.
+FILE ?= docs/samples/field-notes.md
+run: build
+	pkill -x Folio || true
+	open -a "$(CURDIR)/$(BUILT)" "$(FILE)"
+
 test:
 	xcodegen generate --quiet --spec macos/project.yml
 	xcodebuild test -project macos/Folio.xcodeproj -scheme Folio -derivedDataPath build -quiet $(SIGN)
 
-.PHONY: build install test
+.PHONY: build install run test

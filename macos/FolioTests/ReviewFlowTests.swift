@@ -11,9 +11,6 @@ final class ReviewFlowTests: XCTestCase {
         ReviewStore.directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         Prefs.shared.theme = .ink
         Prefs.shared.zoom = 1
-        Prefs.shared.exportFormat = .inline
-        Prefs.shared.includePrompt = true
-        Prefs.shared.prompt = Prefs.defaultPrompt
     }
 
     func testCommentAndEdit() async throws {
@@ -58,7 +55,7 @@ final class ReviewFlowTests: XCTestCase {
         XCTAssertEqual(model.summary, "3 comments · 1 edit")
         XCTAssertEqual(ReviewStore.load(url).count, 4, "marks persist")
         let out = model.exportText()
-        XCTAssertTrue(out.hasPrefix(Prefs.defaultPrompt + "\n\n---"))
+        XCTAssertTrue(out.hasPrefix(Review.prompt + "\n\n---"))
         XCTAssertTrue(out.contains("{==Most of what we read on a screen arrives wrapped in interface:==}{>>Too abstract."))
         XCTAssertTrue(out.contains("- {==One document, one window.==}{>>Does this"))
         XCTAssertTrue(out.contains("## {~~On quiet~>On restraint~~}"))
@@ -66,6 +63,7 @@ final class ReviewFlowTests: XCTestCase {
 
         model.copyChanges()
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), out)
+        XCTAssertEqual(model.flash, "Copied 3 comments · 1 edit")
         try await Task.sleep(for: .seconds(0.3))
         try snap(host, "review-4-copied")
 

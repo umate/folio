@@ -55,10 +55,6 @@ struct FolioCommands: Commands {
             Picker("Appearance", selection: $prefs.appearance) {
                 ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
             }
-            Button("Switch Light / Dark") {
-                prefs.toggleLightDark(currentlyDark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
-            }
-            .keyboardShortcut("l", modifiers: [.command, .shift])
             Picker("Theme", selection: $prefs.theme) {
                 ForEach(ThemeName.allCases) { Text($0.title).tag($0) }
             }

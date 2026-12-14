@@ -18,6 +18,11 @@ struct ReaderView: View {
             PageView(model: model)
             review
             fades
+            if model.mode == .read, !model.marks.isEmpty {
+                ReviewStrip(model: model, pal: pal)
+                    .offset(x: model.marginX, y: 52)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
             if !model.rail.isEmpty {
                 RailView(model: model, pal: pal)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -25,15 +30,6 @@ struct ReaderView: View {
                     .padding(.top, 190)
             }
             header
-            if model.showCopyPanel {
-                Color.black.opacity(0.001)
-                    .onTapGesture { model.showCopyPanel = false }
-                CopyPanel(model: model, pal: pal)
-                    .padding(.top, 48)
-                    .padding(.trailing, 18)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .onExitCommand { model.showCopyPanel = false }
-            }
             if showAppearance {
                 Color.black.opacity(0.001)
                     .onTapGesture { showAppearance = false }
@@ -52,13 +48,14 @@ struct ReaderView: View {
         .onAppear(perform: refresh)
         .onChange(of: prefs.theme) { refresh() }
         .onChange(of: prefs.zoom) { refresh() }
+        .onChange(of: prefs.width) { refresh() }
         .onChange(of: scheme) { refresh() }
         .onChange(of: model.mode) { refresh() }
         .task { await watchFile() }
     }
 
     private func refresh() {
-        model.apply(palette: pal, dark: scheme == .dark, theme: prefs.theme, zoom: prefs.zoom)
+        model.apply(palette: pal, dark: scheme == .dark, theme: prefs.theme, zoom: prefs.zoom, width: prefs.width.points)
     }
 
     /// Live reload: re-render when the file changes on disk (editors often replace the file, so poll the date).
@@ -93,8 +90,9 @@ struct ReaderView: View {
 
     private var fades: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [pal.page.ui, pal.page.ui.opacity(0.92), pal.page.ui.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 76)
+            pal.page.ui.frame(height: 52) // under the header row
+            LinearGradient(colors: [pal.page.ui, pal.page.ui.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 24)
             Spacer()
             LinearGradient(colors: [pal.page.ui.opacity(0), pal.page.ui], startPoint: .top, endPoint: .bottom)
                 .frame(height: 56)
@@ -109,14 +107,12 @@ struct ReaderView: View {
                 Text("⌘R")
                     .font(.inter(10))
                     .foregroundStyle(pal.mute.ui)
-            } else {
-                ReviewSummary(model: model, pal: pal)
             }
             ModeSwitch(mode: $model.mode, pal: pal)
-            AppearanceButton(pal: pal, dark: scheme == .dark, active: showAppearance) { showAppearance.toggle() }
+            AppearanceButton(pal: pal, active: showAppearance) { showAppearance.toggle() }
         }
         .overlay {
-            Text(model.copiedCode ? "Code copied" : model.fileName)
+            Text(model.flash ?? model.fileName)
                 .font(.inter(12))
                 .foregroundStyle(pal.mute.ui)
                 .lineLimit(1)
@@ -151,32 +147,30 @@ struct ModeSwitch: View {
             .frame(height: 20)
             .background {
                 if on {
-                    Capsule().fill(pal.seg.ui).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                    Capsule().fill(pal.seg.ui).overlay(Capsule().strokeBorder(pal.line.ui))
                 }
             }
             .contentShape(Capsule())
-            .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { mode = value } }
+            .onClick { withAnimation(.easeOut(duration: 0.12)) { mode = value } }
     }
 }
 
 struct AppearanceButton: View {
     let pal: Palette
-    let dark: Bool
     let active: Bool
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: dark ? "moon" : "sun.max")
+            Image(systemName: "textformat.size")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(active ? pal.accent.ui : pal.ink.ui.opacity(0.75))
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(hover || active ? pal.switchbg.ui : .clear))
-                .overlay(Circle().strokeBorder(active ? pal.accent.ui : pal.faint.ui, lineWidth: active ? 1.5 : 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .onHover { hover = $0 }
-        .help("Appearance")
+        .help("Appearance and width")
     }
 }

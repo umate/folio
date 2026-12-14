@@ -13,12 +13,6 @@ struct Mark: Codable, Identifiable, Equatable {
     var created = Date()
 }
 
-enum ExportFormat: String, CaseIterable, Identifiable {
-    case inline, notes
-    var id: String { rawValue }
-    var title: String { self == .inline ? "Inline marks" : "Notes at end" }
-}
-
 /// Reviews live in Application Support, one JSON file per document path.
 enum ReviewStore {
     static var directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -46,6 +40,8 @@ enum ReviewStore {
 }
 
 enum Review {
+    static let prompt = "Revise using my comments. Keep my voice and leave unmarked text alone."
+
     /// Finds the mark's quote in the (possibly changed) source: at its old offset, else the nearest match.
     static func anchor(_ mark: Mark, in source: NSString) -> NSRange? {
         let length = (mark.quote as NSString).length
@@ -86,43 +82,26 @@ enum Review {
         return hi > lo ? NSRange(location: lo, length: hi - lo) : nil
     }
 
-    /// The document with the review inline, ready to paste into an LLM (PRD §11.5).
-    /// Inline marks use CriticMarkup; notes-at-end numbers comments and lists them under `## Review notes`.
-    static func export(source: String, marks: [Mark], format: ExportFormat, prompt: String?) -> String {
+    /// The document with the review inline as CriticMarkup, ready to paste into an LLM (PRD §11.5).
+    static func export(source: String, marks: [Mark], prompt: String?) -> String {
         let ns = source as NSString
         let anchored = marks.compactMap { m in anchor(m, in: ns).map { (m, $0) } }
             .sorted { $0.1.location < $1.1.location }
         var out = ""
         var cursor = 0
-        var notes: [String] = []
         for (m, r) in anchored {
             if r.location < cursor {
                 // Overlaps an earlier mark: keep the text once, attach the note after it.
-                if m.kind == .comment {
-                    if format == .inline { out += "{>>\(m.note)<<}" } else { notes.append(m.note); out += "[\(notes.count)]" }
-                }
+                if m.kind == .comment { out += "{>>\(m.note)<<}" }
                 continue
             }
             out += ns.substring(with: NSRange(location: cursor, length: r.location - cursor))
             let quote = ns.substring(with: r)
-            switch (m.kind, format) {
-            case (.comment, .inline): out += "{==\(quote)==}{>>\(m.note)<<}"
-            case (.edit, .inline): out += "{~~\(quote)~>\(m.note)~~}"
-            case (.comment, .notes):
-                notes.append(m.note)
-                out += "\(quote)[\(notes.count)]"
-            case (.edit, .notes):
-                notes.append("Change to: \(m.note)")
-                out += "\(quote)[\(notes.count)]"
-            }
+            out += m.kind == .comment ? "{==\(quote)==}{>>\(m.note)<<}" : "{~~\(quote)~>\(m.note)~~}"
             cursor = r.location + r.length
         }
         out += ns.substring(from: cursor)
-        if format == .notes, !notes.isEmpty {
-            if !out.hasSuffix("\n") { out += "\n" }
-            out += "\n## Review notes\n\n" + notes.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n") + "\n"
-        }
-        if let prompt, !prompt.isEmpty { out = prompt + "\n\n" + out }
+        if let prompt { out = prompt + "\n\n" + out }
         return out
     }
 }

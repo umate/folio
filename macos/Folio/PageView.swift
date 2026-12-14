@@ -54,7 +54,7 @@ final class PageTextView: NSTextView {
     private(set) var columnX: CGFloat = 0
     var columnFrameWidth: CGFloat { textContainer!.size.width }
     static let gap: CGFloat = 48
-    static let margin = gap + MarginStack.width + 40 // gap, card, right edge
+    static let margin = gap + MarginStack.width + 18 // gap, card, right edge (lines up with the header controls)
 
     override var textContainerOrigin: NSPoint { NSPoint(x: columnX, y: ReaderModel.topInset) }
 
@@ -63,25 +63,85 @@ final class PageTextView: NSTextView {
         super.setFrameSize(newSize)
         if widthChanged {
             placeColumn()
-            DispatchQueue.main.async { [weak self] in self?.model?.layoutChanged() }
+            DispatchQueue.main.async { [weak self] in
+                self?.model?.layoutChanged()
+                if self?.inLiveResize == false { self?.model?.rerender() }
+            }
         }
     }
 
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        model?.rerender()
+    }
+
     /// Centred at the reading width; when reviewing, as far right as the cards allow, narrower only if it must be.
-    private func placeColumn() {
-        let w = frame.width
-        var width = min(columnWidth, max(320, w - 96))
+    static func place(in w: CGFloat, column: CGFloat, reviewing: Bool) -> (x: CGFloat, width: CGFloat) {
+        var width = min(column, max(320, w - 96))
         var x = max(48, (w - width) / 2)
         if reviewing {
-            x = max(120, min(x, w - width - Self.margin))
-            width = max(360, min(width, w - x - Self.margin))
+            x = max(120, min(x, w - width - margin))
+            width = max(360, min(width, w - x - margin))
         }
+        return (x, width)
+    }
+
+    private func placeColumn() {
+        let (x, width) = Self.place(in: frame.width, column: columnWidth, reviewing: reviewing)
         columnX = x
         textContainerInset = NSSize(width: 0, height: ReaderModel.topInset)
         if textContainer?.size.width != width {
             textContainer?.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         }
         needsDisplay = true
+    }
+
+    // Code block Copy links underline on hover.
+    var hoverRange: NSRange? // cleared when the text is replaced
+
+    // Re-checked on every update: NSTextView rebuilds its own tracking areas and must not drop this one.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !trackingAreas.contains(where: { $0.owner === self && $0.userInfo?["folio"] != nil }) {
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                           owner: self, userInfo: ["folio": true]))
+        }
+    }
+
+    /// True when a SwiftUI control (header, rail, cards) is over the page at this point: leave the cursor to it.
+    private func covered(_ event: NSEvent) -> Bool {
+        guard let content = window?.contentView, let frame = content.superview else { return false }
+        let hit = content.hitTest(frame.convert(event.locationInWindow, from: nil))
+        return hit.map { $0 !== self && !$0.isDescendant(of: self) } ?? false
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if !covered(event) { super.cursorUpdate(with: event) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if covered(event) { return underline(nil) }
+        super.mouseMoved(with: event)
+        let i = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        var r = NSRange()
+        let inText = i < (textStorage?.length ?? 0)
+        let hit = inText && textStorage?.attribute(.folioCopy, at: i, effectiveRange: &r) != nil
+        underline(hit ? r : nil)
+        // A control that vanished under the mouse can leave its pointer behind; the page owns the cursor here.
+        let link = inText && (textStorage?.attribute(.link, at: i, effectiveRange: nil) != nil || textStorage?.attribute(.cursor, at: i, effectiveRange: nil) != nil)
+        (link ? NSCursor.pointingHand : .iBeam).set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        underline(nil)
+    }
+
+    private func underline(_ r: NSRange?) {
+        guard r != hoverRange, let lm = layoutManager, let length = textStorage?.length else { return }
+        if let old = hoverRange { lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: NSIntersectionRange(old, NSRange(location: 0, length: length))) }
+        if let r { lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, forCharacterRange: r) }
+        hoverRange = r
     }
 
     /// C and E act on a selection (PRD §12).
@@ -122,6 +182,14 @@ final class PageTextView: NSTextView {
 final class PageLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int, forCharacterRange charRange: NSRange, color: NSColor) {
         guard let tc = textContainers.first, let storage = textStorage, storage.length > 0 else { return }
+        // Table borders come through here too: only text fills (code, highlights, selection) get reshaped.
+        let i = min(charRange.location, storage.length - 1)
+        // Decided by the colour being filled, since a border's range can start on highlighted or selected text.
+        let stored = storage.attribute(.backgroundColor, at: i, effectiveRange: nil) as? NSColor == color
+        let textFill = stored
+            || temporaryAttribute(.backgroundColor, atCharacterIndex: i, effectiveRange: nil) as? NSColor == color
+            || color == NSColor.selectedTextBackgroundColor || color == NSColor.unemphasizedSelectedTextBackgroundColor
+        guard textFill else { return super.fillBackgroundRectArray(rectArray, count: rectCount, forCharacterRange: charRange, color: color) }
         color.setFill()
         // AppKit's rects span whole line fragments, paragraph spacing included, and the spacing comes as separate
         // slivers. Each rect is moved onto its line's text instead, and the pieces of one line are merged.
@@ -132,17 +200,22 @@ final class PageLayoutManager: NSLayoutManager {
             // One rect can span several lines; give each line it covers its own band.
             enumerateLineFragments(forGlyphRange: glyphRange(forBoundingRect: rect, in: tc)) { fragment, _, _, line, _ in
                 guard fragment.intersection(rect).height > fragment.height * 0.4 else { return } // not just its spacing
-                // Place the band by the line's largest text, not a list marker, checkbox or footnote number.
-                var c = self.characterIndexForGlyph(at: line.location), font = NSFont.systemFont(ofSize: 1)
-                storage.enumerateAttribute(.font, in: self.characterRange(forGlyphRange: line, actualGlyphRange: nil)) { value, r, _ in
+                // Place the band by the filled run's largest text, not a list marker, checkbox or footnote number.
+                let filled = NSIntersectionRange(self.characterRange(forGlyphRange: line, actualGlyphRange: nil), charRange)
+                guard filled.length > 0 else { return }
+                var c = filled.location, font = NSFont.systemFont(ofSize: 1)
+                storage.enumerateAttribute(.font, in: filled) { value, r, _ in
                     if let f = value as? NSFont, f.pointSize > font.pointSize { font = f; c = r.location }
                 }
                 let g = self.glyphIndexForCharacter(at: c)
-                let shift = storage.attribute(.baselineOffset, at: c, effectiveRange: nil) as? CGFloat ?? 0
-                let baseline = origin.y + fragment.minY + self.location(forGlyphAt: g).y - shift
-                let h = font.pointSize * 1.45
-                let mid = baseline - (font.ascender + font.descender) / 2
-                let band = NSRect(x: rect.minX + origin.x, y: mid - h / 2, width: rect.width, height: h)
+                // The glyph location already includes any baseline offset.
+                let baseline = origin.y + fragment.minY + self.location(forGlyphAt: g).y
+                // Equal space above the capitals and below the descenders; inline code also gets room at the sides
+                // (it sits between thin spaces widened for this).
+                let pad = font.pointSize * 0.22
+                let side = stored && font.isFixedPitch ? Renderer.codeSide(font.pointSize) : 0 // inline code, not a selection
+                let band = NSRect(x: rect.minX + origin.x - side, y: baseline - font.capHeight - pad,
+                                  width: rect.width + 2 * side, height: font.capHeight - font.descender + 2 * pad)
                 bands[fragment.minY] = bands[fragment.minY].map { $0.union(band) } ?? band
             }
         }

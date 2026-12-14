@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Appearance popover (PRD §10): Auto / Light / Dark, five themes, and the ⇧⌘L hint.
+/// The Appearance popover (PRD §10): Auto / Light / Dark, five themes, and the column width.
 struct AppearancePanel: View {
     let pal: Palette
     let dark: Bool
@@ -9,12 +9,7 @@ struct AppearancePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             caps("Appearance")
-            HStack(spacing: 0) {
-                ForEach(AppearanceMode.allCases) { mode in modeSegment(mode) }
-            }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 8).fill(pal.switchbg.ui))
-            .padding(.top, 10)
+            segmented(AppearanceMode.allCases, modeSegment)
             Text(caption)
                 .font(.inter(10.5))
                 .foregroundStyle(pal.mute.ui)
@@ -35,18 +30,13 @@ struct AppearancePanel: View {
                 .padding(.top, 12)
 
             divider
-            HStack {
-                Text("Switch light / dark").foregroundStyle(pal.mute.ui)
-                Spacer()
-                Text("⇧⌘L").foregroundStyle(pal.ink.ui).fontWeight(.semibold)
-            }
-            .font(.inter(10.5))
+            caps("Width")
+            segmented(ColumnWidth.allCases, widthSegment)
         }
         .padding(16)
         .frame(width: 300)
         .background(RoundedRectangle(cornerRadius: 12).fill(pal.page.ui))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(pal.line.ui))
-        .shadow(color: .black.opacity(dark ? 0.4 : 0.08), radius: 18, y: 8)
     }
 
     private var caption: String {
@@ -76,13 +66,28 @@ struct AppearancePanel: View {
             Text(mode.title).font(.inter(12, on ? 500 : 400))
         }
         .foregroundStyle(on ? pal.ink.ui : pal.mute.ui)
-        .frame(maxWidth: .infinity)
-        .frame(height: 28)
-        .background {
-            if on { RoundedRectangle(cornerRadius: 6).fill(pal.seg.ui).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { prefs.appearance = mode }
+        .segment(on: on, pal: pal) { prefs.appearance = mode }
+    }
+
+    /// A page with a text block as wide as the setting.
+    private func widthSegment(_ w: ColumnWidth) -> some View {
+        let on = prefs.width == w
+        return RoundedRectangle(cornerRadius: 2)
+            .strokeBorder(on ? pal.ink.ui : pal.mute.ui, lineWidth: 1)
+            .frame(width: 26, height: 16)
+            .overlay(VStack(spacing: 2) {
+                ForEach(0..<3, id: \.self) { _ in Capsule().frame(width: 18 * w.points / ColumnWidth.wider.points, height: 1.5) }
+            }.foregroundStyle(on ? pal.ink.ui : pal.mute.ui))
+            .segment(on: on, pal: pal) { prefs.width = w }
+            .help(w.title)
+    }
+
+    /// A row of equal segments on the switch background.
+    private func segmented<T: Identifiable, V: View>(_ items: [T], _ item: @escaping (T) -> V) -> some View {
+        HStack(spacing: 0) { ForEach(items) { item($0) } }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(pal.switchbg.ui))
+            .padding(.top, 10)
     }
 
     private func swatch(_ theme: ThemeName) -> some View {
@@ -106,6 +111,19 @@ struct AppearancePanel: View {
                 .foregroundStyle(on ? pal.ink.ui : pal.mute.ui)
         }
         .contentShape(Rectangle())
-        .onTapGesture { prefs.theme = theme }
+        .onClick { prefs.theme = theme }
+    }
+}
+
+private extension View {
+    /// One segment of a `segmented` row; the selected one is a raised tile.
+    func segment(on: Bool, pal: Palette, action: @escaping () -> Void) -> some View {
+        frame(maxWidth: .infinity)
+            .frame(height: 28)
+            .background {
+                if on { RoundedRectangle(cornerRadius: 6).fill(pal.seg.ui).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(pal.line.ui)) }
+            }
+            .contentShape(Rectangle())
+            .onClick(action)
     }
 }

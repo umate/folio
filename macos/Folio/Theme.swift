@@ -42,6 +42,14 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     var title: String { rawValue.capitalized }
 }
 
+/// Reading column width, Kindle style; ⌘+/⌘− still scale everything.
+enum ColumnWidth: String, CaseIterable, Identifiable {
+    case narrow, normal, wide, wider
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var points: CGFloat { switch self { case .narrow: 500; case .normal: Renderer.column; case .wide: 740; case .wider: 900 } }
+}
+
 /// Global reader settings (PRD: not per file), persisted in UserDefaults.
 final class Prefs: ObservableObject {
     static let shared = Prefs()
@@ -55,26 +63,15 @@ final class Prefs: ObservableObject {
     @Published var zoom: Double {
         didSet { UserDefaults.standard.set(zoom, forKey: "zoom") }
     }
-    // Copy changes (PRD §11.5): one global prompt, per the plan's answer to open question 2.
-    @Published var exportFormat: ExportFormat {
-        didSet { UserDefaults.standard.set(exportFormat.rawValue, forKey: "exportFormat") }
+    @Published var width: ColumnWidth {
+        didSet { UserDefaults.standard.set(width.rawValue, forKey: "width") }
     }
-    @Published var includePrompt: Bool {
-        didSet { UserDefaults.standard.set(includePrompt, forKey: "includePrompt") }
-    }
-    @Published var prompt: String {
-        didSet { UserDefaults.standard.set(prompt, forKey: "prompt") }
-    }
-    static let defaultPrompt = "Revise using my comments. Keep my voice and leave unmarked text alone."
-
     private init() {
         let d = UserDefaults.standard
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto
         theme = ThemeName(rawValue: d.string(forKey: "theme") ?? "") ?? .ink
         zoom = d.object(forKey: "zoom") as? Double ?? 1
-        exportFormat = ExportFormat(rawValue: d.string(forKey: "exportFormat") ?? "") ?? .inline
-        includePrompt = d.object(forKey: "includePrompt") as? Bool ?? true
-        prompt = d.string(forKey: "prompt") ?? Self.defaultPrompt
+        width = ColumnWidth(rawValue: d.string(forKey: "width") ?? "") ?? .normal
     }
 
     /// NSApp.appearance rather than SwiftUI's preferredColorScheme, which can't return to following the system.
@@ -84,11 +81,6 @@ final class Prefs: ObservableObject {
         case .light: NSAppearance(named: .aqua)
         case .dark: NSAppearance(named: .darkAqua)
         }
-    }
-
-    /// ⇧⌘L: flip to the other side of the current theme.
-    func toggleLightDark(currentlyDark: Bool) {
-        appearance = currentlyDark ? .light : .dark
     }
 
     func zoomIn() { zoom = min(zoom + 0.1, 2) }

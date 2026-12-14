@@ -49,7 +49,7 @@ Design: `Folio — Read`.
 - Standard macOS window, **no separate toolbar or title bar band**. One merged header row (52 pt) sits over the page:
   - Left: traffic lights.
   - Centre: file name (Inter 12, muted).
-  - Right, in order: review count + **Copy changes** (only when a review exists), `⌘R` hint, **Read / Source** switch, **Appearance** button.
+  - Right, in order: `⌘R` hint (only without a review), **Read / Source** switch, **Appearance** button. Review actions live above the margin cards (§11.4).
 - The header has no fill or divider; content scrolls under it with a soft fade from the page colour.
 - Bottom of the window fades the content into the page colour.
 - No status bar.
@@ -88,6 +88,8 @@ Design: left edge of every reading frame.
 - A vertical stack of thin horizontal bars at the left edge of the window, **one bar per block-level section** (heading or group of paragraphs). Bar length reflects the size or level of the section (headings longer).
 - States: **read** = ink colour, **current** = accent colour, longer (28 pt) and 2 pt tall; **unread** = faint colour.
 - Next to the current bar: section name (Newsreader Italic 13, accent) + percentage read (Inter 10, muted).
+- The main sections (the highest heading level used more than once) keep a faded label (accent, ~45%), spaced so labels never collide; the current and hovered sections win.
+- Labels truncate with "…" before the text column. The whole rail shows a pointer cursor.
 - Hover a bar → show its section name. Click a bar → smooth-scroll (~200 ms) to that section; the heading flashes once.
 - When a review exists, a small accent dot sits next to each bar that contains a comment.
 - Open question: always visible vs. fade in while scrolling and fade out after ~1.5 s idle.
@@ -105,7 +107,7 @@ Design: `Ink — Light` (reference document showing every element).
 - Blockquote: 2 pt left rule, italic serif, optional citation line.
 - GitHub alerts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` → tinted card with icon + label in accent.
 - Code blocks: rounded card, header with language label and **Copy** button, line numbers, syntax highlighting (keywords accent, strings green, comments muted).
-- Tables: header in small uppercase Inter, ink rule under header, hairline row dividers, numeric columns right-aligned, monospace for code-like cells.
+- Tables: header in small uppercase Inter, thin accent rule under header (0.75 pt, 60%), hairline row dividers, numeric columns right-aligned, monospace for code-like cells.
 - Images: full column width, 6 pt radius, centred italic caption from alt/title. Missing image → dashed placeholder with icon, path and "File not found next to this document". Remote images load only after the user allows them for that file.
 - Math: inline `$…$` and display `$$…$$`, display math centred with optional equation number.
 - Footnotes: superscript marker; notes collected at the end; hover marker shows a popover.
@@ -117,11 +119,10 @@ Design: `Ink — Light` (reference document showing every element).
 
 Design: `Folio — Appearance`, `Ink — Light`, `Ink — Dark`.
 
-- **Appearance button** (sun/moon icon, 26 pt circle) at the far right of the header opens a popover:
+- **Appearance button** ("Aa" icon, 26 pt) at the far right of the header opens a popover:
   - **Appearance**: segmented `Auto | Light | Dark`. **Auto is the default** and follows macOS. Caption under it: "Following macOS · Light right now".
   - **Theme**: 5 swatches, each split light/dark with an accent dot: **Ink** (default), Moss, Tide, Blush, Lilac. Selected swatch has an accent ring.
-  - Shortcut row: "Switch light / dark — **⇧⌘L**".
-- ⇧⌘L flips between the light and dark version of the current theme (sets Appearance to Light or Dark; choosing Auto returns to following the system).
+  - **Width**: four column widths, Kindle style: Narrow 500, Normal 600 (default), Wide 740, Wider 900 pt, each drawn as a small page. Never wider than the window allows.
 - Also available in the menu bar: View → Appearance → Auto / Light / Dark, View → Theme → ….
 - Settings persist globally (not per file).
 
@@ -173,21 +174,17 @@ Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 ### 11.4 Reviewing
 - Each comment: highlight in text + small numbered accent badge at the end of the highlight + card in the right margin ("You · just now", comment text). Cards stack without overlapping and stay aligned to their highlight.
 - Rail shows a dot next to sections with comments.
-- Header shows **"3 comments · 1 edit"** and the primary button **Copy changes ⇧⌘C** (accent fill, white text).
+- A strip pinned above the margin cards shows **"3 comments · 1 edit"**, a **Copy changes** button (accent text on a soft accent capsule) and a trash icon. Read mode only. The card column and the strip line up with the header controls (18 pt from the window edge).
 - Click a card → scroll to its highlight; hover → emphasise the pair. Cards can be edited or deleted.
 
 ### 11.5 Copy changes
-- **⇧⌘C** or the button copies the full document as Markdown with the review inline; button turns into **✓ Copied** (accent) for ~2 s.
-- A popover confirms: "Copied to clipboard · 412 words · 3 comments · 1 edit", with:
-  - **Format**: `Inline marks` (default) | `Notes at end`.
-  - **Preview** of the clipboard text (monospace, no ligatures).
-  - **Start with review prompt** (checkbox, on by default) + **Edit prompt**. Default prompt: "Revise using my comments. Keep my voice and leave unmarked text alone."
-  - Footer: "Comments stay on this Mac. field-notes.md is unchanged." and **Clear review**.
-- **Inline marks** uses CriticMarkup:
+- **Copy changes** opens a small popover: one line saying what is copied, a monospace preview of the clipboard text and a **Copy** button (Return). Copying closes it and the header file name reads "Copied 3 comments · 1 edit" for ~1.5 s.
+- **⇧⌘C** (Edit menu) copies straight away, without the preview.
+- The text starts with a fixed prompt: "Revise using my comments. Keep my voice and leave unmarked text alone."
+- Marks use CriticMarkup:
   - Comment: `{==highlighted text==}{>>comment<<}`
   - Edit: `{~~old~>new~~}`
-  - Insertion / deletion (optional later): `{++added++}`, `{--removed--}`
-- **Notes at end**: highlighted text is marked `[1]`, `[2]`… and comments are listed at the end of the document under `## Review notes`.
+- The trash icon asks inline ("Clear all? Clear · Cancel", gone after ~4 s); clearing can be undone with ⌘Z.
 
 ### 11.6 Storage
 - Reviews are saved locally in Application Support, keyed by the file's path + content hash. The `.md` file is never modified.
@@ -199,7 +196,6 @@ Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 | Action | Shortcut |
 |---|---|
 | Toggle Read / Source | ⌘R |
-| Switch light / dark | ⇧⌘L |
 | Comment on selection | C (with selection) |
 | Suggest edit on selection | E (with selection) |
 | Save comment / edit | ⌘↵ |
@@ -225,7 +221,7 @@ Design: `Folio App Icon`.
 2. Every element in the reference document (`Ink — Light`) renders as designed in both light and dark.
 3. ⌘R toggles Read/Source in < 100 ms on a 5,000-word document and keeps the same passage on screen.
 4. The progress rail reflects scroll position, and clicking a bar jumps to that section.
-5. Appearance popover switches Auto/Light/Dark and theme instantly; choice persists across launches; ⇧⌘L works.
+5. Appearance popover switches Auto/Light/Dark and theme instantly; choice persists across launches.
 6. A user can add, edit and delete comments and suggested edits; they persist after quitting and reopening the file.
 7. ⇧⌘C copies valid CriticMarkup (or notes-at-end) that reproduces the original document exactly when marks are removed.
 8. The source `.md` file's bytes are unchanged after any review activity.
@@ -233,7 +229,6 @@ Design: `Folio App Icon`.
 ## 15. Open questions
 
 1. Progress rail: always visible or only while scrolling?
-2. Should the review prompt be editable per file or once globally?
-3. Comment threads / replies — needed, or single comments only?
-4. Per-file theme override, or global only?
-5. Rendering engine: native SwiftUI text layout vs. WKWebView (affects math, tables and selection behaviour).
+2. Comment threads / replies — needed, or single comments only?
+3. Per-file theme override, or global only?
+4. Rendering engine: native SwiftUI text layout vs. WKWebView (affects math, tables and selection behaviour).

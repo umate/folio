@@ -11,7 +11,7 @@ struct SelectionToolbar: View {
         }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.11)))
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.1)))
         .environment(\.colorScheme, .dark)
     }
 
@@ -28,6 +28,7 @@ struct SelectionToolbar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(HoverFill())
+        .pointer()
     }
 }
 
@@ -108,7 +109,6 @@ private func card<V: View>(_ pal: Palette, stroke: Color? = nil, @ViewBuilder _ 
         .frame(width: MarginStack.width, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 9).fill(pal.page.ui))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(stroke ?? pal.line.ui, lineWidth: stroke == nil ? 1 : 1.25))
-        .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
 }
 
 struct CommentCard: View {
@@ -125,8 +125,8 @@ struct CommentCard: View {
                 Text("You · \(when)").font(.inter(11)).foregroundStyle(pal.mute.ui)
                 Spacer()
                 if hover {
-                    small("Edit") { model.open(mark.id) }
-                    small("Delete") { model.delete(mark.id) }
+                    small(pal, "Edit") { model.open(mark.id) }
+                    small(pal, "Delete") { model.delete(mark.id) }
                 }
             }
             Text(mark.note)
@@ -137,6 +137,7 @@ struct CommentCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { model.scroll(toMark: mark.id) }
+        .pointer()
         .onHover { hover = $0; model.hovered = $0 ? mark.id : (model.hovered == mark.id ? nil : model.hovered) }
     }
 
@@ -144,10 +145,11 @@ struct CommentCard: View {
         Date().timeIntervalSince(mark.created) < 60 ? "just now" : Self.relative.localizedString(for: mark.created, relativeTo: Date())
     }
     private static let relative = RelativeDateTimeFormatter()
+}
 
-    private func small(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).font(.inter(11)).foregroundStyle(pal.mute.ui)
-    }
+/// The quiet text buttons on cards: Edit, Delete, Esc.
+private func small(_ pal: Palette, _ title: String, action: @escaping () -> Void) -> some View {
+    Button(title, action: action).buttonStyle(.pressable).font(.inter(11)).foregroundStyle(pal.mute.ui)
 }
 
 /// A mark whose text is no longer in the file (PRD §11.6).
@@ -161,7 +163,7 @@ struct UnanchoredCard: View {
             HStack {
                 Text("Not found in the file").font(.inter(11, 500)).foregroundStyle(pal.mute.ui)
                 Spacer()
-                Button("Delete", action: delete).buttonStyle(.plain).font(.inter(11)).foregroundStyle(pal.mute.ui)
+                small(pal, "Delete", action: delete)
             }
             Text("“\(mark.quote)”").font(.newsreader(12.5, italic: true)).foregroundStyle(pal.mute.ui).lineLimit(2)
             Text(mark.note).font(.inter(12.5)).foregroundStyle(pal.ink.ui).fixedSize(horizontal: false, vertical: true)
@@ -197,11 +199,10 @@ struct ComposerCard: View {
                 .focused($focused)
             HStack(spacing: 10) {
                 if let id = c.id {
-                    Button("Delete") { model.delete(id) }.buttonStyle(.plain).font(.inter(11)).foregroundStyle(pal.mute.ui)
+                    small(pal, "Delete") { model.delete(id) }
                 }
                 Spacer()
-                Button("Esc") { model.cancelComposer() }
-                    .buttonStyle(.plain).font(.inter(11)).foregroundStyle(pal.mute.ui)
+                small(pal, "Esc") { model.cancelComposer() }
                     .keyboardShortcut(.cancelAction)
                 Button(action: model.saveComposer) {
                     HStack(spacing: 6) {
@@ -213,7 +214,7 @@ struct ComposerCard: View {
                     .frame(height: 22)
                     .background(Capsule().fill(pal.ink.ui))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(c.kind == .comment && c.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -227,108 +228,94 @@ struct ComposerCard: View {
     }
 }
 
-/// Header: "3 comments · 1 edit" and Copy changes ⇧⌘C, which turns into ✓ Copied (PRD §11.4, §11.5).
-struct ReviewSummary: View {
+/// Pinned above the margin cards: "3 comments · 1 edit    [Copy changes] 🗑" (PRD §11.4, §11.5).
+struct ReviewStrip: View {
     @ObservedObject var model: ReaderModel
     let pal: Palette
+    @Environment(\.undoManager) private var undo
+    @State private var preview = false
+    @State private var confirming = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(model.summary).font(.inter(11)).foregroundStyle(pal.mute.ui)
-            Button(action: model.copyChanges) {
-                HStack(spacing: 6) {
-                    Image(systemName: model.copied ? "checkmark" : "doc.on.clipboard").font(.system(size: 10, weight: .semibold))
-                    Text(model.copied ? "Copied" : "Copy changes").font(.inter(11.5, 600))
-                    if !model.copied { Text("⇧⌘C").font(.inter(10)).opacity(0.6) }
+        HStack(spacing: 6) {
+            Text(model.summary).foregroundStyle(pal.mute.ui)
+            Spacer()
+            if confirming {
+                Text("Clear all?").foregroundStyle(pal.mute.ui)
+                Button("Clear") { confirming = false; model.clearReview(undo: undo) }
+                    .font(.inter(11.5, 600)).foregroundStyle(pal.accent.ui)
+                Button("Cancel") { confirming = false }.foregroundStyle(pal.mute.ui)
+            } else {
+                Button { preview = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "doc.on.doc").font(.system(size: 10, weight: .medium))
+                        Text("Copy changes").font(.inter(11.5, 600))
+                    }
+                    .foregroundStyle(pal.accent.ui)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Capsule().fill(pal.accent.ui.opacity(0.1)))
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .frame(height: 24)
-                .background(Capsule().fill(pal.accent.ui))
+                .help("Preview and copy the document with your comments, ready to paste into an AI chat")
+                .popover(isPresented: $preview, arrowEdge: .bottom) { CopyPreview(model: model, pal: pal) { preview = false } }
+                Button { confirming = true } label: {
+                    Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(pal.mute.ui)
+                        .frame(width: 26, height: 26).contentShape(Rectangle()) // same box as the appearance button above it
+                }
+                .help("Clear all comments and edits")
             }
-            .buttonStyle(.plain)
+        }
+        .font(.inter(11.5))
+        .buttonStyle(.pressable)
+        .frame(width: MarginStack.width, height: 28)
+        .background(pal.page.ui)
+        .task(id: confirming) {
+            guard confirming else { return }
+            try? await Task.sleep(for: .seconds(4))
+            confirming = false
         }
     }
 }
 
-/// The popover after copying: format, preview, review prompt, Clear review (PRD §11.5).
-struct CopyPanel: View {
-    @ObservedObject var model: ReaderModel
-    @ObservedObject private var prefs = Prefs.shared
+/// What Copy changes puts on the clipboard, and the button that does it (PRD §11.5).
+struct CopyPreview: View {
+    let model: ReaderModel // not observed: the preview is a snapshot, not re-rendered on every scroll
+    @State private var text = ""
     let pal: Palette
-    @State private var editingPrompt = false
-    @Environment(\.undoManager) private var undo
+    let done: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 9) {
-                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(pal.accent.ui)
-                    .frame(width: 18, height: 18).background(Circle().fill(pal.accent.ui.opacity(0.12)))
-                Text("Copied to clipboard").font(.inter(12.5, 600)).foregroundStyle(pal.ink.ui)
-                Spacer()
-                Text("\(model.words) words · \(model.summary)").font(.inter(11)).foregroundStyle(pal.mute.ui)
-            }
-            HStack {
-                Text("Format").font(.inter(11.5)).foregroundStyle(pal.mute.ui)
-                Spacer()
-                HStack(spacing: 0) { ForEach(ExportFormat.allCases) { segment($0) } }
-                    .padding(2).background(Capsule().fill(pal.switchbg.ui))
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("The whole document with your \(model.summary) marked inline, after a short prompt.")
+                .font(.inter(11.5)).foregroundStyle(pal.mute.ui)
             ScrollView {
-                Text(model.exportText())
+                Text(text)
                     .font(.custom("JetBrainsMono-Regular", size: 11))
                     .foregroundStyle(pal.body.ui)
                     .lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
-                    .padding(14)
+                    .padding(12)
             }
-            .frame(height: 250)
+            .frame(height: 240)
             .background(RoundedRectangle(cornerRadius: 8).fill(pal.codebg.ui))
             HStack {
-                Toggle(isOn: $prefs.includePrompt) {
-                    Text("Start with review prompt").font(.inter(12)).foregroundStyle(pal.ink.ui)
+                Spacer()
+                Button {
+                    model.copyChanges()
+                    done()
+                } label: {
+                    Text("Copy").font(.inter(12, 600)).foregroundStyle(.white)
+                        .padding(.horizontal, 16).frame(height: 26)
+                        .background(Capsule().fill(pal.accent.ui))
                 }
-                .toggleStyle(.checkbox)
-                .tint(pal.accent.ui)
-                Spacer()
-                Button(editingPrompt ? "Done" : "Edit prompt") { editingPrompt.toggle() }
-                    .buttonStyle(.plain).font(.inter(11.5)).foregroundStyle(pal.accent.ui)
-            }
-            if editingPrompt {
-                TextField("Prompt", text: $prefs.prompt, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.inter(12))
-                    .lineLimit(2...6)
-            }
-            Divider()
-            HStack {
-                Text("Comments stay on this Mac. \(model.fileName) is unchanged.").font(.inter(11)).foregroundStyle(pal.mute.ui)
-                Spacer()
-                Button("Clear review") { model.clearReview(undo: undo) }
-                    .buttonStyle(.plain).font(.inter(11.5)).foregroundStyle(pal.accent.ui)
+                .buttonStyle(.pressable)
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(18)
-        .frame(width: 460)
-        .background(RoundedRectangle(cornerRadius: 12).fill(pal.page.ui))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(pal.line.ui))
-        .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
-        // The clipboard follows the settings shown here.
-        .onChange(of: prefs.exportFormat) { model.copyChanges() }
-        .onChange(of: prefs.includePrompt) { model.copyChanges() }
-        .onChange(of: prefs.prompt) { model.copyChanges() }
-    }
-
-    private func segment(_ f: ExportFormat) -> some View {
-        let on = prefs.exportFormat == f
-        return Text(f.title)
-            .font(.inter(11, on ? 500 : 400))
-            .foregroundStyle(on ? pal.ink.ui : pal.mute.ui)
-            .padding(.horizontal, 11)
-            .frame(height: 22)
-            .background { if on { Capsule().fill(pal.seg.ui).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1) } }
-            .contentShape(Capsule())
-            .onTapGesture { prefs.exportFormat = f }
+        .padding(14)
+        .frame(width: 420)
+        .onAppear { text = model.exportText() }
+        .background(pal.page.ui)
     }
 }

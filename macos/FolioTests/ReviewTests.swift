@@ -11,7 +11,7 @@ final class ReviewTests: XCTestCase {
     /// PRD §14.7: removing the marks gives back the original document exactly.
     func testInlineExportRoundTrips() {
         let marks = [mark(.comment, "Most of what we read", "Too abstract."), mark(.edit, "On quiet", "On restraint")]
-        let out = Review.export(source: doc, marks: marks, format: .inline, prompt: nil)
+        let out = Review.export(source: doc, marks: marks, prompt: nil)
         XCTAssertTrue(out.contains("{==Most of what we read==}{>>Too abstract.<<}"))
         XCTAssertTrue(out.contains("## {~~On quiet~>On restraint~~}"))
         let stripped = out
@@ -21,11 +21,9 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(stripped, doc)
     }
 
-    func testNotesAtEnd() {
-        let out = Review.export(source: doc, marks: [mark(.comment, "One document", "Still true in split view?")], format: .notes, prompt: "Revise.")
+    func testPromptComesFirst() {
+        let out = Review.export(source: doc, marks: [mark(.comment, "One document", "Still true in split view?")], prompt: "Revise.")
         XCTAssertTrue(out.hasPrefix("Revise.\n\n# Field Notes"))
-        XCTAssertTrue(out.contains("One document[1], one window."))
-        XCTAssertTrue(out.hasSuffix("## Review notes\n\n1. Still true in split view?\n"))
     }
 
     func testReanchorsAfterEdit() {
