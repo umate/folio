@@ -46,6 +46,11 @@ release:
 	xcrun stapler staple "$(BUILT)" # fails unless Apple accepted the upload
 	rm build/Folio-$(VERSION).zip && ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip # re-zip with the ticket
 	GH_TOKEN=$$(gh auth token --user umate) gh release create v$(VERSION) build/Folio-$(VERSION).zip --repo umate/folio --title "Folio $(VERSION)" --generate-notes
+	# Sparkle feed: point installed apps at this zip, signed with the EdDSA key in the login Keychain.
+	rm -rf build/updates && mkdir -p build/updates && cp build/Folio-$(VERSION).zip build/updates/
+	build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast build/updates --download-url-prefix https://github.com/umate/folio/releases/download/v$(VERSION)/
+	cp build/updates/appcast.xml website/appcast.xml
+	git add website/appcast.xml && git commit -m "appcast: Folio $(VERSION)" && git push origin main
 	$(MAKE) install-built
 
 .PHONY: build install install-built run test release site

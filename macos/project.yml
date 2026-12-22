@@ -10,6 +10,9 @@ packages:
   SwiftMath:
     url: https://github.com/mgriebling/SwiftMath
     from: "1.8.0"
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.6.0"
 settings:
   base:
     # Ad-hoc by default so anyone can build. The Makefile signs with Apple Development when DEVELOPMENT_TEAM is set.
@@ -35,6 +38,7 @@ targets:
     dependencies:
       - package: Markdown
       - package: SwiftMath
+      - package: Sparkle
     info:
       path: Folio/Info.plist
       properties:
@@ -43,6 +47,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ATSApplicationFontsPath: Fonts
         LSApplicationCategoryType: public.app-category.productivity
+        SUFeedURL: https://folio.artstudio.dev/appcast.xml
+        SUPublicEDKey: TAtxfsb1WxaOxhI7N5AFipXI6a9WBF+7/6KeALU1Znk=
         CFBundleDocumentTypes:
           - CFBundleTypeName: Markdown
             CFBundleTypeRole: Viewer
