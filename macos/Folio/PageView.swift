@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The page: a read-only TextKit 1 text view centred in a scroll view. SwiftUI draws everything around it.
+/// The page: a TextKit 1 text view, read-only unless editing (PRD §16), centred in a scroll view. SwiftUI draws everything around it.
 struct PageView: NSViewRepresentable {
     let model: ReaderModel
 
@@ -20,6 +20,14 @@ struct PageView: NSViewRepresentable {
         text.isRichText = true
         text.drawsBackground = true
         text.usesFindBar = true
+        text.allowsUndo = false // edits undo through the model (PRD §16)
+        text.smartInsertDeleteEnabled = false
+        // Typed characters go to the source as typed.
+        text.isAutomaticQuoteSubstitutionEnabled = false
+        text.isAutomaticDashSubstitutionEnabled = false
+        text.isAutomaticTextReplacementEnabled = false
+        text.isAutomaticSpellingCorrectionEnabled = false
+        text.insertionPointColor = .clear // the page draws its own caret
         text.isIncrementalSearchingEnabled = true
         text.isVerticallyResizable = true
         text.isHorizontallyResizable = false
@@ -94,6 +102,7 @@ final class PageTextView: NSTextView {
             textContainer?.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         }
         needsDisplay = true
+        DispatchQueue.main.async { [weak self] in self?.updateCaret() }
     }
 
     // Code block Copy links underline on hover.
@@ -157,18 +166,101 @@ final class PageTextView: NSTextView {
         return pboard.writeObjects([out])
     }
 
-    /// C and E act on a selection (PRD §12).
+    /// C and E act on a selection (PRD §12), when not editing.
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-        if plain, selectedRange().length > 0, let key = event.charactersIgnoringModifiers?.lowercased(), key == "c" || key == "e" {
+        if plain, model?.editing == false, selectedRange().length > 0, let key = event.charactersIgnoringModifiers?.lowercased(), key == "c" || key == "e" {
             model?.startComposer(key == "c" ? .comment : .edit)
             return
         }
         super.keyDown(with: event)
     }
 
+    // MARK: Editing: every change goes to the model, which edits the source and re-renders (PRD §16).
+
+    override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
+        if let model, model.editing, let replacementString { model.edit(range, replacementString) }
+        return false
+    }
+
+    /// A change over several ranges (column selection) has no single place in the source.
+    override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
+        guard affectedRanges.count == 1 else { NSSound.beep(); return false }
+        return shouldChangeText(in: affectedRanges[0].rangeValue, replacementString: replacementStrings?.first)
+    }
+
+    /// Input methods' provisional text would bypass the source; only committed text is typed.
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        if model?.editing != true { super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange) }
+    }
+
+    override func insertNewline(_ sender: Any?) { model?.newline() }
+    override func insertLineBreak(_ sender: Any?) { model?.newline() }
+    override func insertNewlineIgnoringFieldEditor(_ sender: Any?) { model?.newline() }
+    override func insertTab(_ sender: Any?) { model?.indent(out: false) }
+    override func insertBacktab(_ sender: Any?) { model?.indent(out: true) }
+    override func deleteBackward(_ sender: Any?) { model?.delete(forward: false) }
+    override func deleteForward(_ sender: Any?) { model?.delete(forward: true) }
+
+    // The caret: drawn here, sized to the text, since AppKit's spans the whole line with its spacing and moves its
+    // own caret view back whenever it updates. AppKit's is hidden (insertionPointColor is clear).
+    private let caret: NSView = {
+        let v = NSView()
+        v.wantsLayer = true
+        v.isHidden = true
+        return v
+    }()
+    var caretColor: NSColor = .textColor { didSet { caret.layer?.backgroundColor = caretColor.cgColor } }
+
+    func updateCaret() {
+        if caret.superview == nil { addSubview(caret) }
+        let r = selectedRange()
+        guard model?.editing == true, r.length == 0, window?.firstResponder === self, let rect = caretRect(at: r.location) else {
+            caret.isHidden = true
+            return
+        }
+        caret.frame = rect
+        caret.isHidden = false
+    }
+
+    /// From the font's ascender to its descender, on the line's baseline (the glyph location includes the renderer's
+    /// baseline offset), at the insertion point's x.
+    private func caretRect(at i: Int) -> NSRect? {
+        guard let lm = layoutManager, let storage = textStorage, let window, storage.length > 0 else { return nil }
+        // At the end of a line, the paragraph's newline has only a font, not the raised baseline of its text: measure
+        // the character before it instead.
+        let ns = storage.string as NSString
+        var c = i < storage.length ? i : storage.length - 1
+        if c > 0, ns.character(at: c) == 0x0A, ns.character(at: c - 1) != 0x0A { c -= 1 }
+        guard let font = storage.attribute(.font, at: c, effectiveRange: nil) as? NSFont
+                ?? (c > 0 ? storage.attribute(.font, at: c - 1, effectiveRange: nil) as? NSFont : nil) else { return nil }
+        let g = lm.glyphIndexForCharacter(at: c)
+        var baseline = textContainerOrigin.y + lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil).minY + lm.location(forGlyphAt: g).y
+        // A newline's location leaves out the baseline offset its text is drawn with (an empty paragraph's only character).
+        if ns.character(at: c) == 0x0A { baseline -= storage.attribute(.baselineOffset, at: c, effectiveRange: nil) as? CGFloat ?? 0 }
+        if i >= storage.length, storage.string.hasSuffix("\n") { // after a final newline: the extra line below
+            baseline = textContainerOrigin.y + lm.extraLineFragmentRect.minY + font.ascender
+        }
+        let screen = firstRect(forCharacterRange: NSRange(location: i, length: 0), actualRange: nil)
+        let x = convert(window.convertFromScreen(screen).origin, from: nil).x
+        return NSRect(x: x.rounded() - 1, y: (baseline - font.ascender).rounded(), width: 2, height: (font.ascender - font.descender).rounded())
+    }
+
+    override func becomeFirstResponder() -> Bool { defer { DispatchQueue.main.async { self.updateCaret() } }; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { defer { DispatchQueue.main.async { self.updateCaret() } }; return super.resignFirstResponder() }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection([.command, .shift, .control, .option])
+        if let model, model.editing, window?.firstResponder === self, mods == .command || mods == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "z" {
+            mods.contains(.shift) ? model.editUndo.redo() : model.editUndo.undo()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        updateCaret()
         if !stillSelecting { model?.selectionChanged() }
     }
 
@@ -183,10 +275,20 @@ final class PageTextView: NSTextView {
             model?.toggleDetails(index)
             return
         }
+        // A to-do's checkbox toggles while editing.
+        if model?.editing == true, let lm = layoutManager, let tc = textContainer, (textStorage?.length ?? 0) > 0 {
+            let q = NSPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
+            let g = lm.glyphIndex(for: q, in: tc)
+            if lm.boundingRect(forGlyphRange: NSRange(location: g, length: 1), in: tc).contains(q),
+               let bracket = textStorage?.attribute(.folioTask, at: lm.characterIndexForGlyph(at: g), effectiveRange: nil) as? Int {
+                model?.toggleCheckbox(at: bracket)
+                return
+            }
+        }
         let mark = i < textStorage?.length ?? 0 ? textStorage?.attribute(.folioMark, at: i, effectiveRange: nil) as? String : nil
         super.mouseDown(with: event) // tracks the drag until mouse up
         // A plain click (no selection) on a highlight or inline edit opens it.
-        if let mark, let id = UUID(uuidString: mark), selectedRange().length == 0 { model?.open(id) }
+        if let mark, let id = UUID(uuidString: mark), selectedRange().length == 0, model?.editing == false { model?.open(id) }
     }
 
 }

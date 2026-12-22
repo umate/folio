@@ -11,6 +11,10 @@ extension NSAttributedString.Key {
     static let folioMark = NSAttributedString.Key("folioMark") // review mark id on its highlight, badge or inline edit
     /// Chrome that a text copy leaves out: code line numbers and the code block header.
     static let folioNoCopy = NSAttributedString.Key("folioNoCopy")
+    /// Source offset a caret just before this character types at, where no source text is shown: an empty list item or code line.
+    static let folioInsert = NSAttributedString.Key("folioInsert")
+    /// Source offset of a to-do's `[ ]`, on its checkbox.
+    static let folioTask = NSAttributedString.Key("folioTask")
 }
 
 /// One bar in the progress rail: a heading or a top-level block of body content.
@@ -103,6 +107,7 @@ final class Renderer {
     private var equations = 0
     private var sourceLineStarts: [Int] = []  // UTF-16 offset of each line of the file
     private var bodyLines: [Substring] = []    // the parsed (preprocessed) body, for converting cmark's UTF-8 columns
+    private var source: NSString = ""
 
     init(palette: Palette, zoom: CGFloat, baseURL: URL?, expanded: Set<Int> = [], column: CGFloat = Renderer.column) {
         self.column = column
@@ -113,6 +118,7 @@ final class Renderer {
     }
 
     func render(_ source: String, modified: Date?) -> RenderResult {
+        self.source = source as NSString
         let fm = FrontMatter(source)
         lineOffset = fm.lineOffset
         let (body, defs) = Self.preprocess(String(fm.body))
@@ -271,30 +277,35 @@ final class Renderer {
             childCtx.indent = textIndent
             childCtx.listDepth = depth + 1
 
-            for (j, child) in item.blockChildren.enumerated() {
-                if j == 0, let p = child as? Paragraph {
-                    baseline = baselineOffset(textStyle, lineHeight: 1.6)
-                    let line = NSMutableAttributedString()
-                    if let box = item.checkbox {
-                        line.append(checkbox(box == .checked, style: textStyle))
-                    } else {
-                        line.append(NSAttributedString(string: markerText, attributes: attrs(markerStyle)))
-                    }
-                    line.append(NSAttributedString(string: "\t", attributes: attrs(textStyle)))
-                    let body = NSMutableAttributedString(attributedString: inlines(p, textStyle))
+            let itemSrc = itemSource(item)
+            // An item with no text yet, "- " or "- [ ] ", still shows its marker, with a place for the caret.
+            let children = Array(item.blockChildren)
+            let bare = (children.first as? Paragraph).map { $0.childCount == 1 && $0.plainText.range(of: #"^\[[ xX]\]$"#, options: .regularExpression) != nil } ?? false
+            let empty = children.isEmpty || (bare && children.count == 1 && item.checkbox == nil)
+            let lead = empty ? nil : children.first as? Paragraph
+            if empty || lead != nil {
+                baseline = baselineOffset(textStyle, lineHeight: 1.6)
+                let line = NSMutableAttributedString()
+                if let box = item.checkbox ?? (bare ? .unchecked : nil) {
+                    line.append(checkbox(box == .checked, style: textStyle, src: itemSrc?.box))
+                } else {
+                    line.append(NSAttributedString(string: markerText, attributes: attrs(markerStyle)))
+                }
+                line.append(NSAttributedString(string: "\t", attributes: attrs(textStyle)))
+                if let lead {
+                    let body = NSMutableAttributedString(attributedString: inlines(lead, textStyle))
                     if checked { body.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: body.length)) }
                     line.append(body)
-                    var ps = paragraph(textStyle, lineHeight: 1.6, after: 2, ctx: ctx)
-                    ps = with(ps) {
-                        $0.firstLineHeadIndent = markerIndent
-                        $0.headIndent = textIndent
-                        $0.tabStops = [NSTextTab(textAlignment: .left, location: textIndent)]
-                    }
-                    appendParagraph(style: ps, line, ctx: ctx)
-                } else {
-                    block(child, childCtx)
                 }
+                let ps = with(paragraph(textStyle, lineHeight: 1.6, after: 2, ctx: ctx)) {
+                    $0.firstLineHeadIndent = markerIndent
+                    $0.headIndent = textIndent
+                    $0.tabStops = [NSTextTab(textAlignment: .left, location: textIndent)]
+                }
+                appendParagraph(style: ps, line, ctx: ctx)
+                if empty, let content = itemSrc?.content { out.addAttribute(.folioInsert, value: content, range: NSRange(location: out.length - 1, length: 1)) }
             }
+            if !empty { for child in children.dropFirst(lead == nil ? 0 : 1) { block(child, childCtx) } }
         }
         if depth == 0 { setLastParagraphSpacing(12) }
     }
@@ -314,7 +325,18 @@ final class Renderer {
         return s
     }
 
-    private func checkbox(_ checked: Bool, style: Style) -> NSAttributedString {
+    private static let itemMarker = try! NSRegularExpression(pattern: #"(?:[-*+]|\d{1,9}[.)])(?:[ \t]+(\[)[ xX]\])?[ \t]?"#)
+
+    /// Where a list item's text starts in the source, and its `[ ]` if it has one.
+    private func itemSource(_ item: ListItem) -> (content: Int, box: Int?)? {
+        guard let start = sourceOffset(item.range?.lowerBound) else { return nil }
+        let line = source.lineRange(for: NSRange(location: start, length: 0))
+        guard let m = Self.itemMarker.firstMatch(in: source as String, options: .anchored, range: NSRange(location: start, length: line.upperBound - start)) else { return nil }
+        let box = m.range(at: 1).location == NSNotFound ? nil : m.range(at: 1).location
+        return (m.range.upperBound, box)
+    }
+
+    private func checkbox(_ checked: Bool, style: Style, src: Int?) -> NSAttributedString {
         let size = 15 * z
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { [pal] r in
             let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 4 * self.z, yRadius: 4 * self.z)
@@ -337,6 +359,7 @@ final class Renderer {
         a.bounds = NSRect(x: 0, y: (font.capHeight - size) / 2, width: size, height: size)
         let s = NSMutableAttributedString(attachment: a)
         s.addAttributes([.baselineOffset: baseline], range: NSRange(location: 0, length: s.length))
+        if let src { s.addAttribute(.folioTask, value: src, range: NSRange(location: 0, length: s.length)) }
         return s
     }
 
@@ -409,7 +432,13 @@ final class Renderer {
         let bodyPS = paragraph(s, lineHeight: 1.55, after: 4, ctx: inner)
         let body = NSMutableAttributedString(attributedString: inlines(first, s))
         if let r = body.string.range(of: #"^\[![A-Za-z]+\]\s*"#, options: .regularExpression) {
-            body.deleteCharacters(in: NSRange(r, in: body.string))
+            let cut = NSRange(r, in: body.string)
+            // The text left in the marker's source run keeps mapping to its own source.
+            var run = NSRange()
+            let src = Renderer.sourceOffset(body, at: cut.upperBound)
+            if src != nil { body.attribute(.folioSrc, at: cut.upperBound, longestEffectiveRange: &run, in: NSRange(location: 0, length: body.length)) }
+            body.deleteCharacters(in: cut)
+            if let src { body.addAttribute(.folioSrc, value: src, range: NSRange(location: 0, length: run.upperBound - cut.upperBound)) }
         }
         if body.length > 0 { appendParagraph(style: bodyPS, body, ctx: inner) }
         for c in rest { block(c, inner) }
@@ -456,16 +485,23 @@ final class Renderer {
         }
         // Fenced code starts on the line after the fence.
         let first = (c.range?.lowerBound.line ?? 0) + (bodyLines.indices.contains((c.range?.lowerBound.line ?? 0) - 1)
-            && bodyLines[(c.range?.lowerBound.line ?? 1) - 1].trimmingCharacters(in: .whitespaces).hasPrefix("```") ? 1 : 0)
+            && bodyLines[(c.range?.lowerBound.line ?? 1) - 1].trimmingCharacters(in: .whitespaces).range(of: #"^(```|~~~)"#, options: .regularExpression) != nil ? 1 : 0)
         for (i, line) in lines.enumerated() {
             baseline = baselineOffset(codeStyle, lineHeight: 1.6)
             var num = attrs(numStyle)
             num[.folioNoCopy] = true
             let row = NSMutableAttributedString(string: "\(i + 1)\t", attributes: num)
             var base = attrs(codeStyle)
-            if let src = sourceOffset(SourceLocation(line: first + i, column: 1, source: nil)) { base[.folioSrc] = src }
+            // Only where the row is the source line as is (not inside a list or quote, whose prefix comes first).
+            if let src = sourceOffset(SourceLocation(line: first + i, column: 1, source: nil)),
+               src + line.utf16.count <= self.source.length, self.source.substring(with: NSRange(location: src, length: line.utf16.count)) == line {
+                base[.folioSrc] = src
+            }
             row.append(Highlighter.highlight(line, language: c.language, base: base, pal: pal))
             appendParagraph(style: ps, row, ctx: inner)
+            if let src = base[.folioSrc] as? Int { // the end of the line, for typing on an empty one
+                out.addAttribute(.folioInsert, value: src + line.utf16.count, range: NSRange(location: out.length - 1, length: 1))
+            }
         }
         setLastParagraphSpacing(0) // the block margin spaces it
     }
@@ -916,6 +952,16 @@ final class Renderer {
         out.append(s)
     }
 
+    /// An empty body paragraph whose caret types at source offset `src`: a paragraph just started with Return.
+    func emptyParagraph(src: Int) -> NSAttributedString {
+        let s = bodyStyle
+        let ps = paragraph(s, lineHeight: 1.6, after: 12) // sets the baseline offset attrs() uses
+        var a = attrs(s)
+        a[.paragraphStyle] = ps
+        a[.folioInsert] = src
+        return NSAttributedString(string: "\n", attributes: a)
+    }
+
     private func setLastParagraphSpacing(_ value: CGFloat) {
         guard out.length > 0, let ps = out.attribute(.paragraphStyle, at: out.length - 1, effectiveRange: nil) as? NSParagraphStyle else { return }
         let range = (out.string as NSString).paragraphRange(for: NSRange(location: out.length - 1, length: 0))
@@ -923,7 +969,10 @@ final class Renderer {
     }
 
     private func trimTrailingNewline() {
-        if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
+        // Kept when it's an empty item's place for the caret.
+        if out.string.hasSuffix("\n"), out.attribute(.folioInsert, at: out.length - 1, effectiveRange: nil) == nil {
+            out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1))
+        }
     }
 
     static let dateFormat: DateFormatter = {

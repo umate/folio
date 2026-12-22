@@ -14,6 +14,10 @@ A quiet Markdown reader for macOS. Open a `.md` file and it reads like a well-se
 
 ![Dark theme](docs/readme/reader-dark.png)
 
+## Editing
+
+Press **⌘E** or click **Edit** in the header, then click anywhere and type. The page stays as it is; Folio writes the Markdown for you. Type `- ` or `1. ` to start a list, **⌘T** for a to-do, Tab to nest, **⌘B** / **⌘I** for bold and italic. Changes save as you type.
+
 ## Reviewing
 
 Select text and press **C** to comment or **E** to suggest an edit. Notes sit in the right margin next to what they point at, and suggested edits show inline. Click a note to edit it.
@@ -27,7 +31,7 @@ Revise using my comments. Keep my voice and leave unmarked text alone.
 ## {~~On quiet~>On restraint~~}
 ```
 
-Reviews are stored locally, per file. The document itself is never modified.
+Reviews are stored locally, per file. Reviewing never modifies the document.
 
 ![Reviewing a document](docs/readme/review.png)
 
@@ -35,6 +39,7 @@ Reviews are stored locally, per file. The document itself is never modified.
 
 | Action | Shortcut |
 |---|---|
+| Edit / view | ⌘E |
 | Comment / suggest edit on selection | C / E |
 | Save note / new line | Return / ⇧Return |
 | Copy changes | ⇧⌘C |

@@ -52,6 +52,7 @@ struct ReaderView: View {
         .onChange(of: prefs.width) { refresh() }
         .onChange(of: scheme) { refresh() }
         .task { await watchFile() }
+        .onDisappear { model.writeFile() }
     }
 
     private func refresh() {
@@ -67,6 +68,7 @@ struct ReaderView: View {
             let now = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             guard now != last, let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             last = now
+            if text == model.onDisk { continue } // our own save
             model.setSource(text)
             refresh()
         }
@@ -103,6 +105,7 @@ struct ReaderView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Spacer()
+            if model.url != nil { ModeSwitch(pal: pal, editing: model.editing) { model.toggleEditing() } }
             AppearanceButton(pal: pal, active: showAppearance) { showAppearance.toggle() }
         }
         .overlay {
@@ -115,6 +118,35 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 18)
         .frame(height: 52)
+    }
+}
+
+/// View | Edit, with its shortcut shown so the way back is never a mystery (PRD §16).
+struct ModeSwitch: View {
+    let pal: Palette
+    let editing: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("⌘E").font(.inter(11)).foregroundStyle(pal.mute.ui)
+            HStack(spacing: 0) {
+                segment("View", on: !editing)
+                segment("Edit", on: editing)
+            }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(pal.switchbg.ui))
+            .fixedSize()
+        }
+        .help("Switch between reading and editing (⌘E)")
+    }
+
+    private func segment(_ title: String, on: Bool) -> some View {
+        Text(title)
+            .font(.inter(12, on ? 500 : 400))
+            .foregroundStyle(on ? pal.ink.ui : pal.mute.ui)
+            .padding(.horizontal, 12)
+            .segment(on: on, pal: pal) { if !on { toggle() } }
     }
 }
 

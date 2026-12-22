@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Opens .md, .markdown, .mdown and .txt (as Markdown). Read-only: the file is never written.
+/// Opens .md, .markdown, .mdown and .txt (as Markdown). Opened as a viewer: edits are written by the model (PRD §16).
 struct MarkdownFile: FileDocument {
     static let readableContentTypes: [UTType] = [UTType("net.daringfireball.markdown") ?? .plainText, .plainText]
     let text: String
@@ -46,6 +46,16 @@ struct FolioCommands: Commands {
             Button("Copy Changes") { model?.copyChanges() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(model?.marks.isEmpty ?? true)
+            Divider()
+            Button(model?.editing == true ? "Done Editing" : "Edit Document") { model?.toggleEditing() }
+                .keyboardShortcut("e")
+                .disabled(model?.url == nil)
+            Group {
+                Button("Bold") { model?.wrap("**") }.keyboardShortcut("b")
+                Button("Italic") { model?.wrap("*") }.keyboardShortcut("i")
+                Button("To-Do") { model?.toggleTask() }.keyboardShortcut("t")
+            }
+            .disabled(model?.editing != true)
         }
         CommandGroup(before: .toolbar) {
             Picker("Appearance", selection: $prefs.appearance) {

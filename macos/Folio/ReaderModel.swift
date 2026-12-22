@@ -51,8 +51,25 @@ final class ReaderModel: ObservableObject {
     private var expanded: Set<Int> = []
     private var lastStyle: (Palette, Bool, ThemeName, Double, CGFloat)?
 
+    // Editing (PRD §16)
+    @Published private(set) var editing = false
+    /// The text last read from or written to the file, so the reload of our own save is ignored.
+    private(set) var onDisk: String
+    private var caretAfterRender: (caret: Int, length: Int)?
+    /// Empty paragraphs made with Return: blank lines in the source, shown until typed into or removed.
+    private var empties: Set<Int> = []
+    private var writeTask: Task<Void, Never>?
+    private var typingEnd: Int?  // where the last typed text ended, so a run of typing undoes in one step
+    /// Edits undo here, not in the document's undo manager: Folio opens files as a viewer, which can't save through it.
+    let editUndo: UndoManager = {
+        let u = UndoManager()
+        u.groupsByEvent = false // one step per edit, grouped in registerUndo
+        return u
+    }()
+
     init(text: String, url: URL?) {
         source = text
+        onDisk = text
         self.url = url
         if let url { marks = ReviewStore.load(url) }
     }
@@ -69,18 +86,48 @@ final class ReaderModel: ObservableObject {
         let key = base + "|\(expanded.sorted())|\(marks.map { "\($0.id)\($0.note)" })"
         guard key != renderKey, let tv = textView else { return }
         // Only details or marks changed: keep the exact scroll position. Otherwise keep the same passage.
-        let keepY = base == renderBase ? tv.enclosingScrollView?.contentView.bounds.minY : nil
+        let keepY = base == renderBase || caretAfterRender != nil ? tv.enclosingScrollView?.contentView.bounds.minY : nil
         let anchor = topSourceLine()
         renderKey = key
         renderBase = base
 
-        var r = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded, column: column).render(source, modified: modificationDate)
+        let renderer = Renderer(palette: palette, zoom: z, baseURL: url, expanded: expanded, column: column)
+        var r = renderer.render(source, modified: modificationDate)
         let text = NSMutableAttributedString(attributedString: r.text)
+        // Spaces just typed at the end of a line, which rendering drops, show so the caret can sit after them.
+        if let caret = caretAfterRender?.caret, Editor.renderedCaret(caret, in: text) == nil,
+           let start = Editor.droppedSpaces(before: caret, in: text, source: source as NSString),
+           let at = Editor.renderedCaret(start, in: text), at > 0 {
+            var a = text.attributes(at: at - 1, effectiveRange: nil)
+            a[.folioSrc] = start
+            a[.folioMark] = nil
+            a[.link] = nil
+            text.insert(NSAttributedString(string: (source as NSString).substring(with: NSRange(location: start, length: caret - start)), attributes: a), at: at)
+            for i in r.rail.indices where r.rail[i].location >= at { r.rail[i].location += caret - start }
+        }
+        // Empty paragraphs, and a caret on a line with no text yet, get an empty paragraph to sit in.
+        if let caret = caretAfterRender?.caret { empties.insert(caret) }
+        empties = empties.filter { Editor.renderedCaret($0, in: text) == nil }
+        for slot in empties.sorted(by: >) {
+            let at = Editor.placeholderLocation(slot, in: text) ?? text.length
+            var empty = NSMutableAttributedString(attributedString: renderer.emptyParagraph(src: slot))
+            if at == text.length {
+                var a = text.attributes(at: text.length - 1, effectiveRange: nil)
+                a[.folioSrc] = nil
+                a[.folioInsert] = nil
+                empty = NSMutableAttributedString(string: "\n", attributes: a)
+                empty.append(renderer.emptyParagraph(src: slot))
+            }
+            text.insert(empty, at: at)
+            for i in r.rail.indices where r.rail[i].location >= at { r.rail[i].location += empty.length }
+        }
         decorate(text, rail: &r.rail, palette: palette, zoom: z)
         result = r
         tv.columnWidth = width * z
         tv.reviewing = !marks.isEmpty || composer != nil
         tv.backgroundColor = palette.page
+        tv.caretColor = palette.ink
+        tv.isEditable = editing
         tv.selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
         tv.linkTextAttributes = [.foregroundColor: palette.accent, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         tv.setFrameSize(tv.frame.size) // re-centre for the new column width
@@ -91,10 +138,18 @@ final class ReaderModel: ObservableObject {
             c.id == nil ? Review.renderedRange(of: NSRange(location: c.offset, length: (c.quote as NSString).length), in: text) : nil
         }
         if let r = composeRange { tv.layoutManager?.addTemporaryAttribute(.backgroundColor, value: palette.hilite, forCharacterRange: r) }
+        let reveal = caretAfterRender != nil
+        if let (caret, length) = caretAfterRender, let a = Editor.renderedCaret(caret, in: text) {
+            let b = length > 0 ? Editor.renderedCaret(caret + length, in: text) ?? a : a
+            tv.setSelectedRange(NSRange(location: a, length: max(0, b - a)))
+        }
+        caretAfterRender = nil
         layoutChanged()
+        tv.updateCaret()
         // After AppKit's own scroll-to-selection that follows replacing the text.
         DispatchQueue.main.async { [self] in
             if let keepY { scroll(toY: keepY, animated: false) } else if let anchor { scroll(toSourceLine: anchor, animated: false) } else { scroll(toY: 0, animated: false) }
+            if reveal { tv.scrollRangeToVisible(tv.selectedRange()) }
         }
     }
 
@@ -108,8 +163,14 @@ final class ReaderModel: ObservableObject {
         if let (p, d, t, z, w) = lastStyle { apply(palette: p, dark: d, theme: t, zoom: z, width: w) }
     }
 
+    /// The file changed on disk.
     func setSource(_ text: String) {
         source = text
+        onDisk = text
+        empties = []
+        typingEnd = nil
+        writeTask?.cancel()
+        editUndo.removeAllActions() // its states are of the old text
     }
 
     private var modificationDate: Date? {
@@ -334,7 +395,7 @@ final class ReaderModel: ObservableObject {
     func selectionChanged() {
         guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
         let r = tv.selectedRange()
-        guard r.length > 0, composer == nil, selectedSource() != nil else { selectionBox = nil; return }
+        guard r.length > 0, composer == nil, !editing, selectedSource() != nil else { selectionBox = nil; return }
         let rect = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: tc)
         selectionBox = rect.offsetBy(dx: tv.textContainerOrigin.x, dy: tv.textContainerOrigin.y)
     }
@@ -441,5 +502,143 @@ final class ReaderModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(exportText(), forType: .string)
         show("Copied \(summary)")
+    }
+
+    // MARK: Editing (PRD §16)
+
+    /// ⌘E: the page becomes editable in place, or back to reading. Leaving saves at once.
+    func toggleEditing() {
+        if !editing, let url, (try? String(contentsOf: url, encoding: .utf8)) == nil { return show("Only UTF-8 files can be edited") }
+        if composer != nil { cancelComposer() }
+        editing.toggle()
+        selectionBox = nil
+        typingEnd = nil
+        empties = []
+        if !editing { writeFile() }
+        renderKey = "" // placeholders and editability change even when the source didn't
+        rerender()
+        textView?.window?.makeFirstResponder(textView)
+    }
+
+    /// Typing, pasting or deleting over rendered range `r`, made to the source.
+    func edit(_ r: NSRange, _ typed: String) {
+        guard let text = textView?.textStorage else { return }
+        let s = typed.replacingOccurrences(of: "\u{FFFC}", with: "") // pasted attachments have no source
+        commit(Editor.replace(r, with: s, in: text, source: source as NSString), typed: r.length == 0 && !s.isEmpty && !s.contains("\n") ? s : nil)
+    }
+
+    func newline() { atCaret { Editor.newline(at: $0, in: $1) } }
+    func indent(out: Bool) { atCaret { Editor.indent(at: $0, out: out, in: $1) } }
+
+    func delete(forward: Bool) {
+        guard let tv = textView, let text = tv.textStorage else { return }
+        let sel = tv.selectedRange()
+        if sel.length > 0 { return edit(sel, "") }
+        let at = forward ? sel.location : sel.location - 1
+        guard at >= 0, at < text.length else { return }
+        let ch = (text.string as NSString).rangeOfComposedCharacterSequence(at: at)
+        if Editor.mapped(ch.location, in: text, source: source as NSString) != nil { return edit(ch, "") }
+        atCaret { forward ? Editor.joinForward(at: $0, in: $1) : Editor.joinBackward(at: $0, in: $1) }
+    }
+
+    /// ⌘T on the lines of the selection.
+    func toggleTask() {
+        guard editing, let tv = textView, let text = tv.textStorage else { return }
+        let ns = source as NSString, sel = tv.selectedRange()
+        guard let a = Editor.sourceCaret(sel.location, in: text, source: ns) else { return NSSound.beep() }
+        let b = sel.length > 0 ? Editor.segments(sel, in: text, source: ns)?.ranges.last?.upperBound ?? a : a
+        commit(Editor.toggleTask(from: a, to: b, in: ns))
+    }
+
+    /// ⌘B with "**", ⌘I with "*".
+    func wrap(_ marker: String) {
+        guard editing, let tv = textView, let text = tv.textStorage else { return }
+        let ns = source as NSString
+        guard let segs = Editor.segments(tv.selectedRange(), in: text, source: ns)?.ranges else { return NSSound.beep() }
+        commit(Editor.wrap(NSRange(location: segs[0].location, length: segs.last!.upperBound - segs[0].location), marker: marker, in: ns))
+    }
+
+    func toggleCheckbox(at bracket: Int) {
+        commit(Editor.toggleCheckbox(at: bracket, in: source as NSString))
+    }
+
+    private func atCaret(_ f: (Int, NSString) -> Change?) {
+        guard let off = currentSourceCaret else { return NSSound.beep() }
+        commit(f(off, source as NSString))
+    }
+
+    private var currentSourceCaret: Int? {
+        textView.flatMap { tv in tv.textStorage.flatMap { Editor.sourceCaret(tv.selectedRange().location, in: $0, source: source as NSString) } }
+    }
+
+    /// Applies a change: undo, re-render with the caret in place, save shortly after.
+    private func commit(_ change: Change?, typed: String? = nil) {
+        guard editing, let change, change.source != source else { return NSSound.beep() }
+        // A run of typing undoes in one step.
+        let from = typed.map { change.caret - ($0 as NSString).length }
+        if from == nil || from != typingEnd { registerUndo(source, caret: from ?? currentSourceCaret ?? change.caret) }
+        typingEnd = typed == nil ? nil : change.caret
+        present(change)
+    }
+
+    private func registerUndo(_ old: String, caret: Int) {
+        let group = !editUndo.isUndoing && !editUndo.isRedoing
+        if group { editUndo.beginUndoGrouping() }
+        defer { if group { editUndo.endUndoGrouping() } }
+        editUndo.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated {
+                model.registerUndo(model.source, caret: model.currentSourceCaret ?? caret)
+                model.typingEnd = nil
+                model.present(Change(source: old, caret: min(caret, (old as NSString).length)))
+            }
+        }
+    }
+
+    private func present(_ change: Change) {
+        moveEmpties(from: source, to: change.source)
+        if let e = change.empty { empties.insert(e) }
+        source = change.source
+        caretAfterRender = (change.caret, change.length)
+        rerender()
+        writeTask?.cancel()
+        writeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.5))
+            if !Task.isCancelled { self?.writeFile() }
+        }
+    }
+
+    /// Keeps empty paragraphs at their place through an edit: those after it move with the text, one typed into goes.
+    private func moveEmpties(from old: String, to new: String) {
+        let a = old as NSString, b = new as NSString
+        let m = min(a.length, b.length)
+        var start = 0, tail = 0
+        while start < m, a.character(at: start) == b.character(at: start) { start += 1 }
+        while tail < m - start, a.character(at: a.length - 1 - tail) == b.character(at: b.length - 1 - tail) { tail += 1 }
+        let removed = a.length - start - tail
+        let inserted = b.substring(with: NSRange(location: start, length: b.length - start - tail))
+        empties = Set(empties.compactMap { p in
+            if p < start { return p }
+            if p == start { return removed == 0 && !inserted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : p }
+            if p < start + removed { return nil }
+            return p + (inserted as NSString).length - removed
+        })
+    }
+
+    /// Saves the source to the file if it changed. Called shortly after each edit, on leaving edit mode and on close.
+    func writeFile() {
+        writeTask?.cancel()
+        guard let url, source != onDisk else { return }
+        let file = url.resolvingSymlinksInPath()
+        // Changed by another app since we read it: theirs wins, and the page says so.
+        guard let disk = try? String(contentsOf: file, encoding: .utf8), disk == onDisk else {
+            if let disk = try? String(contentsOf: file, encoding: .utf8) { setSource(disk); rerender() }
+            return show("Changed on disk: reloaded")
+        }
+        do {
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            onDisk = source
+        } catch {
+            show("Couldn’t save: \(error.localizedDescription)")
+        }
     }
 }

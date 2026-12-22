@@ -115,7 +115,7 @@ struct AppearancePanel: View {
     }
 }
 
-private extension View {
+extension View {
     /// One segment of a `segmented` row; the selected one is a raised tile.
     func segment(on: Bool, pal: Palette, action: @escaping () -> Void) -> some View {
         frame(maxWidth: .infinity)

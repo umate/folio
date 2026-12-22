@@ -21,7 +21,7 @@ Markdown files (notes, specs, LLM output) open in editors or IDEs full of chrome
 
 ### Non-goals (v1)
 
-- Editing the Markdown file directly (no WYSIWYG editor).
+- A source editor or split view. Editing happens in place on the rendered page (§16).
 - Sync, accounts, collaboration or sharing.
 - Calling an LLM from inside the app.
 - File browser / library sidebar (one document, one window).
@@ -183,7 +183,7 @@ Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 - The trash icon asks inline ("Clear all? Clear · Cancel", gone after ~4 s); clearing can be undone with ⌘Z.
 
 ### 11.6 Storage
-- Reviews are saved locally in Application Support, keyed by the file's path + content hash. The `.md` file is never modified.
+- Reviews are saved locally in Application Support, keyed by the file's path + content hash. Reviewing never modifies the `.md` file; only Edit mode (§16) writes it.
 - If the file changes on disk, re-anchor comments by text match; comments whose text can't be found move to an "Unanchored" list at the top of the margin.
 - **Clear review** deletes all comments and edits for that file (with undo).
 
@@ -199,6 +199,9 @@ Design: `Review 1 — Select text` → `Review 4 — Copy changes`.
 | Open | ⌘O |
 | Find | ⌘F |
 | Zoom text | ⌘+ / ⌘− / ⌘0 |
+| View / Edit | ⌘E |
+| Bold / Italic / To-do (Edit mode) | ⌘B / ⌘I / ⌘T |
+| Nest / un-nest list item (Edit mode) | Tab / ⇧Tab |
 
 ## 13. App icon & identity
 
@@ -219,7 +222,7 @@ Design: `Folio App Icon`.
 5. Appearance popover switches Auto/Light/Dark and theme instantly; choice persists across launches.
 6. A user can add, edit and delete comments and suggested edits; they persist after quitting and reopening the file.
 7. ⇧⌘C copies valid CriticMarkup (or notes-at-end) that reproduces the original document exactly when marks are removed.
-8. The source `.md` file's bytes are unchanged after any review activity.
+8. The source `.md` file's bytes are unchanged after any review activity, and after anything done in View mode.
 
 ## 15. Open questions
 
@@ -227,3 +230,18 @@ Design: `Folio App Icon`.
 2. Comment threads / replies — needed, or single comments only?
 3. Per-file theme override, or global only?
 4. Rendering engine: native SwiftUI text layout vs. WKWebView (affects math, tables and selection behaviour).
+
+## 16. Editing in place
+
+The page stays rendered while you edit: no source view, no box, no layout shift. Click anywhere and type, the way a word processor works; the Markdown syntax stays hidden and is written for you.
+
+- **View | Edit** switch in the header, left of **Aa**, with **⌘E** shown beside it. View is the default; C and E review shortcuts work only in View.
+- Every keystroke is made to the Markdown source at the caret's source offset, then the page re-renders with the caret in place. Typing at the end of bold or italic text stays inside it.
+- Text that doesn't come from the source as-is (list markers, math, footnote numbers, images, code line numbers) can't be typed into. Text whose rendered form doesn't match its source is locked rather than edited in the wrong place.
+- **Lists:** `- ` or `1. ` at the start of a line starts a list. Return continues the list (next number, a new `[ ]` for to-dos); Return on an empty item moves it out a level, then out of the list. Tab nests an item under the one above, ⇧Tab moves it out. Backspace at the start of an item, heading or quote turns it into a paragraph.
+- **To-dos:** ⌘T turns the selected lines into to-dos, or back into plain items. Clicking a checkbox ticks it.
+- **Paragraphs:** Return splits a paragraph; at the start of a block it adds an empty paragraph above. Empty paragraphs stay on screen while editing, though Markdown stores them as blank lines.
+- **Bold / italic:** ⌘B and ⌘I wrap the selection in `**` / `*`, or unwrap it.
+- **Undo:** ⌘Z / ⇧⌘Z; a run of typing undoes in one step.
+- **Saving:** the file is written half a second after the last edit, on leaving Edit mode and on closing the window. A change made by another app reloads as before.
+- **Caret:** Folio draws its own, as tall as the text at the caret, not the line with its spacing.
