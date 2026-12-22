@@ -40,6 +40,11 @@ release:
 	xcodebuild -project macos/Folio.xcodeproj -scheme Folio -configuration Release -derivedDataPath build -quiet \
 		CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
 		MARKETING_VERSION=$(VERSION) CURRENT_PROJECT_VERSION=$(VERSION)
+	# Xcode leaves Sparkle's helpers with Sparkle's signature; notarization needs ours, inside-out, with timestamps.
+	for p in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app; do \
+		codesign -f -s "Developer ID Application" -o runtime --timestamp --preserve-metadata=entitlements "$(BUILT)/Contents/Frameworks/Sparkle.framework/Versions/B/$$p" || exit 1; done
+	codesign -f -s "Developer ID Application" -o runtime --timestamp "$(BUILT)/Contents/Frameworks/Sparkle.framework"
+	codesign -f -s "Developer ID Application" -o runtime --timestamp --preserve-metadata=entitlements "$(BUILT)"
 	rm -f build/Folio-$(VERSION).zip
 	ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip
 	xcrun notarytool submit build/Folio-$(VERSION).zip --keychain-profile reel-notary --wait
