@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Folio · Read Markdown like a book, review it for your LLM</title>
-  <meta name="description" content="Free, open-source Markdown reader for Mac. Read .md files like a well-set book, comment and suggest edits, then copy the review back to your LLM in one go.">
+  <title>Folio · Make your agent's Markdown files actually useful</title>
+  <meta name="description" content="Free Mac app that makes the Markdown files your AI agent writes easy to read and easy to work with. Read, comment, edit, and send your comments back to the agent.">
   <meta name="author" content="Art Studio LLC">
   <meta name="theme-color" content="#FFFFFF">
   <link rel="canonical" href="https://folio.artstudio.dev/">
@@ -15,12 +15,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="Folio">
   <meta property="og:url" content="https://folio.artstudio.dev/">
-  <meta property="og:title" content="Folio · Read Markdown like a book">
-  <meta property="og:description" content="A quiet Mac reader for .md files. Mark it up with comments and copy it back to your LLM in one go.">
+  <meta property="og:title" content="Folio · Make your agent's Markdown files actually useful">
+  <meta property="og:description" content="Easy to read and easy to work with. Read, comment, edit, and send your comments back to the agent.">
   <meta property="og:image" content="https://folio.artstudio.dev/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Folio: Read Markdown like a book.">
+  <meta property="og:image:alt" content="Folio: Make your agent's Markdown files actually useful.">
   <meta name="twitter:card" content="summary_large_image">
 
   <script type="application/ld+json">
@@ -51,25 +51,26 @@
 <nav class="nav">
   <a href="./" class="brand"><img src="img/icon.png" alt="" width="28" height="28">Folio</a>
   <span class="spacer"></span>
-  <a href="#edit">Features</a>
+  <a href="#problem">Features</a>
   <a href="https://github.com/umate/folio">GitHub ↗</a>
   <a href="https://github.com/umate/folio/releases/latest" class="btn btn-dark btn-small">Download</a>
 </nav>
 
 <!-- Progress rail, like the app's: one bar per section, the current one labelled. -->
 <aside class="rail" aria-label="Sections">
-  <a href="#top">Read Markdown like a book</a><i></i>
+  <a href="#top">Make Markdown useful</a><i></i>
+  <a href="#problem">The problem</a><i></i>
+  <a href="#review">Comment on the doc</a><i></i>
+  <a href="#copy">Copy comments back</a><i></i>
   <a href="#edit">Edit in place</a><i></i>
-  <a href="#review">Comment and suggest</a><i></i>
-  <a href="#copy">Copy it back</a><i></i>
   <a href="#get">Get Folio</a>
 </aside>
 
 <main>
   <header id="top" class="col hero">
     <p class="meta">Version 1.1 · Free &amp; open source · macOS</p>
-    <h1>Read Markdown<br>like a book.</h1>
-    <p class="lede">Folio is a quiet Mac reader for .md files. Open a spec, mark it up with comments, and copy it back to your LLM in one go.</p>
+    <h1>Make your agent's Markdown<br>files actually useful.</h1>
+    <p class="lede">AI agents write plans and docs as Markdown files. Folio makes them easy to read and easy to work with. Read them like a normal page, leave comments, and copy your comments back to the agent.</p>
     <div class="ctas">
       <a href="https://github.com/umate/folio/releases/latest" class="btn btn-accent">Download for Mac</a>
       <a href="https://github.com/umate/folio" class="btn btn-light">★ Star on GitHub</a>
@@ -77,17 +78,16 @@
     <p class="meta">Free and open source (MIT) · macOS 14+ · Apple Silicon &amp; Intel</p>
   </header>
 
-  <section id="edit" class="col">
+  <section id="problem" class="col">
     <p class="asterism">⁂</p>
-    <h2>Edit right on the page.</h2>
-    <p>Press ⌘E, click anywhere and type. The page stays as it is, with no source view and nothing shifting, and Folio writes the Markdown for you. Type a dash and a space to start a list, tick to-dos with a click, and Tab to nest. Changes save as you type.</p>
-    <p class="keys"><kbd>⌘E</kbd> Edit <kbd>⌘T</kbd> To-do <kbd>⌘B</kbd> Bold <kbd>⌘I</kbd> Italic <kbd>Tab</kbd> Nest</p>
+    <h2>Markdown is hard to work with if you're not a developer.</h2>
+    <p>Open the file in a text editor and it's full of # and * symbols. To give feedback, you copy a line, paste it into the chat, and write what to change. Then you do the same for the next line, and the line after that.</p>
   </section>
 
   <section id="review" class="col">
     <p class="asterism">⁂</p>
-    <h2>Comment and suggest edits.</h2>
-    <p>Select any passage and press C to leave a comment or E to suggest an edit. Comments sit in the margin beside their highlight. Edits show inline: the old words struck through, your version after them. Reviewing never touches the .md file.</p>
+    <h2>Comment on the document.</h2>
+    <p>Open the file in Folio. Select text and press C to leave a comment, or E to suggest an edit. Comments sit in the margin next to the text. Your file doesn't change while you review.</p>
     <p class="keys"><kbd>C</kbd> Comment <kbd>E</kbd> Suggest edit <kbd>Esc</kbd> Cancel</p>
   </section>
 
@@ -125,8 +125,8 @@
 
   <section id="copy" class="col">
     <p class="asterism">⁂</p>
-    <h2>Copy it back to your LLM.</h2>
-    <p>Press ⇧⌘C and the whole document lands on your clipboard with every note inline as CriticMarkup, plus a short prompt. Paste it into any chat. Remove the marks and you get your original file back, byte for byte.</p>
+    <h2>Copy your comments back.</h2>
+    <p>Press ⇧⌘C to copy the doc with all your comments in it. Paste it into the chat with your agent. The agent knows which line each comment is about.</p>
     <div class="clip">
       <div class="clip-bar"><span>Clipboard · 1 comment · 1 edit</span><span class="copied">Copied ✓</span></div>
 <pre><span class="dim">Revise using my comments. Keep my voice and
@@ -137,6 +137,13 @@ leave unmarked text alone.</span>
 - {==One document, one window.==}{&gt;&gt;Why not tabs?&lt;&lt;}</span>
 - Folio reloads when the file changes.</pre>
     </div>
+  </section>
+
+  <section id="edit" class="col">
+    <p class="asterism">⁂</p>
+    <h2>Edit right on the page.</h2>
+    <p>Press ⌘E, click anywhere and type. The page stays as it is, with no source view and nothing shifting, and Folio writes the Markdown for you. Type a dash and a space to start a list, tick to-dos with a click, and Tab to nest. Changes save as you type.</p>
+    <p class="keys"><kbd>⌘E</kbd> Edit <kbd>⌘T</kbd> To-do <kbd>⌘B</kbd> Bold <kbd>⌘I</kbd> Italic <kbd>Tab</kbd> Nest</p>
   </section>
 
   <section id="get" class="col final">
