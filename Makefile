@@ -9,10 +9,14 @@ build:
 	xcodegen generate --quiet --spec macos/project.yml
 	xcodebuild -project macos/Folio.xcodeproj -scheme Folio -configuration Release -derivedDataPath build -quiet $(SIGN)
 
-install: build
+install: build install-built
+
+# Copies the last build to ~/Applications and symlinks it into /Applications. `make release` runs this too.
+install-built:
 	pkill -x Folio || true
 	rm -rf "$(APP)" && mkdir -p "$(HOME)/Applications"
 	cp -R "$(BUILT)" "$(APP)"
+	ln -sfn "$(APP)" /Applications/Folio.app
 	$(LSREGISTER) -f "$(APP)"
 
 # Try a change without installing: quits any running Folio, then opens FILE in the fresh build.
@@ -42,8 +46,9 @@ release:
 	xcrun stapler staple "$(BUILT)" # fails unless Apple accepted the upload
 	rm build/Folio-$(VERSION).zip && ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip # re-zip with the ticket
 	GH_TOKEN=$$(gh auth token --user umate) gh release create v$(VERSION) build/Folio-$(VERSION).zip --repo umate/folio --title "Folio $(VERSION)" --generate-notes
+	$(MAKE) install-built
 
-.PHONY: build install run test release site
+.PHONY: build install install-built run test release site
 
 # Landing page: static files in website/, served by Cloudflare Workers (wrangler.jsonc). Pushes to main deploy it
 # once the Worker is connected to the repo in the Cloudflare dashboard; this deploys by hand. First run asks you to log in.
