@@ -51,6 +51,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>SUFeedURL</key>
+	<string>https://folio.artstudio.dev/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>TAtxfsb1WxaOxhI7N5AFipXI6a9WBF+7/6KeALU1Znk=</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
