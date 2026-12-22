@@ -7,7 +7,7 @@ A quiet Markdown reader for macOS. Open a `.md` file and it reads like a well-se
 ## Reading
 
 - One centred column in Newsreader, with the window chrome reduced to a file name and an **Aa** button.
-- Five themes (Ink, Moss, Tide, Blush, Lilac), each in light and dark, plus four column widths. Settings persist.
+- Five themes (Ink, Moss, Tide, Blush, Lilac), each in light and dark, plus four text sizes and four column widths. Settings persist.
 - A progress rail on the left: one bar per section, labels for the main headings, click to jump.
 - Every common element: tables, task lists, callouts, footnotes, math, `<details>`, and code blocks with language labels, line numbers and a Copy link. Line numbers are never copied.
 - Reloads live when the file changes on disk, keeping your place.
@@ -44,7 +44,7 @@ Reviews are stored locally, per file. Reviewing never modifies the document.
 | Save note / new line | Return / ⇧Return |
 | Copy changes | ⇧⌘C |
 | Find | ⌘F |
-| Text size | ⌘+ / ⌘− / ⌘0 |
+| Zoom | ⌘+ / ⌘− / ⌘0 |
 
 ## Build
 

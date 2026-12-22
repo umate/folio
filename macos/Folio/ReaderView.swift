@@ -50,13 +50,16 @@ struct ReaderView: View {
         .onChange(of: prefs.theme) { refresh() }
         .onChange(of: prefs.zoom) { refresh() }
         .onChange(of: prefs.width) { refresh() }
+        .onChange(of: prefs.textSize) { refresh() }
         .onChange(of: scheme) { refresh() }
         .task { await watchFile() }
         .onDisappear { model.writeFile() }
     }
 
     private func refresh() {
-        model.apply(palette: pal, dark: scheme == .dark, theme: prefs.theme, zoom: prefs.zoom, width: prefs.width.points)
+        // Text size scales the text and the column by the same amount it then narrows: the page keeps its width.
+        let t = prefs.textSize.scale
+        model.apply(palette: pal, dark: scheme == .dark, theme: prefs.theme, zoom: prefs.zoom * t, width: prefs.width.points / t)
     }
 
     /// Live reload: re-render when the file changes on disk (editors often replace the file, so poll the date).

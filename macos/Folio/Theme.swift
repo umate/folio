@@ -50,6 +50,14 @@ enum ColumnWidth: String, CaseIterable, Identifiable {
     var points: CGFloat { switch self { case .narrow: 500; case .normal: Renderer.column; case .wide: 740; case .wider: 900 } }
 }
 
+/// Text size inside the same column: fewer words per line, not a wider page. ⌘+/⌘− still scale everything.
+enum TextSize: String, CaseIterable, Identifiable {
+    case small, normal, large, larger
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var scale: Double { switch self { case .small: 0.9; case .normal: 1; case .large: 1.15; case .larger: 1.3 } }
+}
+
 /// Global reader settings (PRD: not per file), persisted in UserDefaults.
 final class Prefs: ObservableObject {
     static let shared = Prefs()
@@ -66,12 +74,16 @@ final class Prefs: ObservableObject {
     @Published var width: ColumnWidth {
         didSet { UserDefaults.standard.set(width.rawValue, forKey: "width") }
     }
+    @Published var textSize: TextSize {
+        didSet { UserDefaults.standard.set(textSize.rawValue, forKey: "textSize") }
+    }
     private init() {
         let d = UserDefaults.standard
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto
         theme = ThemeName(rawValue: d.string(forKey: "theme") ?? "") ?? .ink
         zoom = d.object(forKey: "zoom") as? Double ?? 1
         width = ColumnWidth(rawValue: d.string(forKey: "width") ?? "") ?? .normal
+        textSize = TextSize(rawValue: d.string(forKey: "textSize") ?? "") ?? .large
     }
 
     /// NSApp.appearance rather than SwiftUI's preferredColorScheme, which can't return to following the system.

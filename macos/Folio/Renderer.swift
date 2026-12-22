@@ -337,16 +337,16 @@ final class Renderer {
     }
 
     private func checkbox(_ checked: Bool, style: Style, src: Int?) -> NSAttributedString {
-        let size = 15 * z
+        let size = 19 * z
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { [pal] r in
-            let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 4 * self.z, yRadius: 4 * self.z)
+            let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 5 * self.z, yRadius: 5 * self.z)
             if checked {
                 pal.accent.setFill(); path.fill()
                 let tick = NSBezierPath()
                 tick.move(to: NSPoint(x: r.width * 0.27, y: r.height * 0.52))
                 tick.line(to: NSPoint(x: r.width * 0.44, y: r.height * 0.33))
                 tick.line(to: NSPoint(x: r.width * 0.74, y: r.height * 0.68))
-                tick.lineWidth = 1.6 * self.z; tick.lineCapStyle = .round; tick.lineJoinStyle = .round
+                tick.lineWidth = 2 * self.z; tick.lineCapStyle = .round; tick.lineJoinStyle = .round
                 NSColor.white.setStroke(); tick.stroke()
             } else {
                 pal.faint.setStroke(); path.lineWidth = 1.2 * self.z; path.stroke()

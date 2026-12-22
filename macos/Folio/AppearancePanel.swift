@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Appearance popover (PRD §10): Auto / Light / Dark, five themes, and the column width.
+/// The Appearance popover (PRD §10): Auto / Light / Dark, five themes, text size and column width.
 struct AppearancePanel: View {
     let pal: Palette
     let dark: Bool
@@ -28,6 +28,10 @@ struct AppearancePanel: View {
                 .foregroundStyle(pal.mute.ui)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
+
+            divider
+            caps("Text size")
+            segmented(TextSize.allCases, sizeSegment)
 
             divider
             caps("Width")
@@ -80,6 +84,17 @@ struct AppearancePanel: View {
             }.foregroundStyle(on ? pal.ink.ui : pal.mute.ui))
             .segment(on: on, pal: pal) { prefs.width = w }
             .help(w.title)
+    }
+
+    /// An "A" as big as the setting.
+    private func sizeSegment(_ t: TextSize) -> some View {
+        let on = prefs.textSize == t
+        return Text("A")
+            .font(.inter(13 * t.scale, on ? 500 : 400))
+            .foregroundStyle(on ? pal.ink.ui : pal.mute.ui)
+            .frame(height: 16)
+            .segment(on: on, pal: pal) { prefs.textSize = t }
+            .help(t.title)
     }
 
     /// A row of equal segments on the switch background.

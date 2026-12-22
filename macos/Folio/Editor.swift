@@ -230,7 +230,7 @@ enum Editor {
     static func toggleCheckbox(at bracket: Int, in source: NSString) -> Change? {
         guard bracket + 2 < source.length, source.character(at: bracket) == 0x5B else { return nil } // [
         let checked = source.character(at: bracket + 1) != 0x20
-        return apply([(NSRange(location: bracket + 1, length: 1), checked ? " " : "x")], to: source, caret: bracket)
+        return apply([(NSRange(location: bracket + 1, length: 1), checked ? " " : "x")], to: source, caret: Line(at: bracket, in: source).content)
     }
 
     /// ⌘B / ⌘I: wraps the source range in `marker` (** or *), or unwraps it if it's already wrapped. Keeps it selected.

@@ -13,6 +13,7 @@ final class SnapshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: Self.out, withIntermediateDirectories: true)
         ReviewStore.directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) // not your real reviews
         Prefs.shared.theme = .ink
+        Prefs.shared.textSize = .normal
         Prefs.shared.zoom = 1
     }
 

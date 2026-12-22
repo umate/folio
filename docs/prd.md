@@ -118,6 +118,7 @@ Design: `Folio — Appearance`, `Ink — Light`, `Ink — Dark`.
 - **Appearance button** ("Aa" icon, 26 pt) at the far right of the header opens a popover:
   - **Appearance**: segmented `Auto | Light | Dark`. **Auto is the default** and follows macOS. Caption under it: "Following macOS · Light right now".
   - **Theme**: 5 swatches, each split light/dark with an accent dot: **Ink** (default), Moss, Tide, Blush, Lilac. Selected swatch has an accent ring.
+  - **Text size**: Small 90%, Normal 100%, Large 115% (default), Larger 130%, each drawn as an "A". Scales the text inside the same column; ⌘+/⌘− scale everything.
   - **Width**: four column widths, Kindle style: Narrow 500, Normal 600 (default), Wide 740, Wider 900 pt, each drawn as a small page. Never wider than the window allows.
 - Also available in the menu bar: View → Appearance → Auto / Light / Dark, View → Theme → ….
 - Settings persist globally (not per file).

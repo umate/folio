@@ -138,7 +138,17 @@ final class PageTextView: NSTextView {
         underline(hit ? r : nil)
         // A control that vanished under the mouse can leave its pointer behind; the page owns the cursor here.
         let link = inText && (textStorage?.attribute(.link, at: i, effectiveRange: nil) != nil || textStorage?.attribute(.cursor, at: i, effectiveRange: nil) != nil)
+            || checkbox(at: convert(event.locationInWindow, from: nil)) != nil
         (link ? NSCursor.pointingHand : .iBeam).set()
+    }
+
+    /// The source offset of the `[` of the to-do checkbox under view point `p`, while editing (when it's clickable).
+    private func checkbox(at p: NSPoint) -> Int? {
+        guard model?.editing == true, let lm = layoutManager, let tc = textContainer, (textStorage?.length ?? 0) > 0 else { return nil }
+        let q = NSPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
+        let g = lm.glyphIndex(for: q, in: tc)
+        guard lm.boundingRect(forGlyphRange: NSRange(location: g, length: 1), in: tc).contains(q) else { return nil }
+        return textStorage?.attribute(.folioTask, at: lm.characterIndexForGlyph(at: g), effectiveRange: nil) as? Int
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -276,14 +286,9 @@ final class PageTextView: NSTextView {
             return
         }
         // A to-do's checkbox toggles while editing.
-        if model?.editing == true, let lm = layoutManager, let tc = textContainer, (textStorage?.length ?? 0) > 0 {
-            let q = NSPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
-            let g = lm.glyphIndex(for: q, in: tc)
-            if lm.boundingRect(forGlyphRange: NSRange(location: g, length: 1), in: tc).contains(q),
-               let bracket = textStorage?.attribute(.folioTask, at: lm.characterIndexForGlyph(at: g), effectiveRange: nil) as? Int {
-                model?.toggleCheckbox(at: bracket)
-                return
-            }
+        if let bracket = checkbox(at: p) {
+            model?.toggleCheckbox(at: bracket)
+            return
         }
         let mark = i < textStorage?.length ?? 0 ? textStorage?.attribute(.folioMark, at: i, effectiveRange: nil) as? String : nil
         super.mouseDown(with: event) // tracks the drag until mouse up

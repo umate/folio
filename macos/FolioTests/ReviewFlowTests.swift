@@ -10,6 +10,7 @@ final class ReviewFlowTests: XCTestCase {
     override func setUp() async throws {
         ReviewStore.directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         Prefs.shared.theme = .ink
+        Prefs.shared.textSize = .normal
         Prefs.shared.zoom = 1
     }
 

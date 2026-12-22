@@ -51,7 +51,7 @@
 <nav class="nav">
   <a href="./" class="brand"><img src="img/icon.png" alt="" width="28" height="28">Folio</a>
   <span class="spacer"></span>
-  <a href="#review">Features</a>
+  <a href="#edit">Features</a>
   <a href="https://github.com/umate/folio">GitHub ↗</a>
   <a href="https://github.com/umate/folio/releases/latest" class="btn btn-dark btn-small">Download</a>
 </nav>
@@ -59,6 +59,7 @@
 <!-- Progress rail, like the app's: one bar per section, the current one labelled. -->
 <aside class="rail" aria-label="Sections">
   <a href="#top">Read Markdown like a book</a><i></i>
+  <a href="#edit">Edit in place</a><i></i>
   <a href="#review">Comment and suggest</a><i></i>
   <a href="#copy">Copy it back</a><i></i>
   <a href="#get">Get Folio</a>
@@ -66,7 +67,7 @@
 
 <main>
   <header id="top" class="col hero">
-    <p class="meta">Version 1.0 · Free &amp; open source · macOS</p>
+    <p class="meta">Version 1.1 · Free &amp; open source · macOS</p>
     <h1>Read Markdown<br>like a book.</h1>
     <p class="lede">Folio is a quiet Mac reader for .md files. Open a spec, mark it up with comments, and copy it back to your LLM in one go.</p>
     <div class="ctas">
@@ -76,10 +77,17 @@
     <p class="meta">Free and open source (MIT) · macOS 14+ · Apple Silicon &amp; Intel</p>
   </header>
 
+  <section id="edit" class="col">
+    <p class="asterism">⁂</p>
+    <h2>Edit right on the page.</h2>
+    <p>Press ⌘E, click anywhere and type. The page stays as it is, with no source view and nothing shifting, and Folio writes the Markdown for you. Type a dash and a space to start a list, tick to-dos with a click, and Tab to nest. Changes save as you type.</p>
+    <p class="keys"><kbd>⌘E</kbd> Edit <kbd>⌘T</kbd> To-do <kbd>⌘B</kbd> Bold <kbd>⌘I</kbd> Italic <kbd>Tab</kbd> Nest</p>
+  </section>
+
   <section id="review" class="col">
     <p class="asterism">⁂</p>
     <h2>Comment and suggest edits.</h2>
-    <p>Select any passage and press C to leave a comment or E to suggest an edit. Comments sit in the margin beside their highlight. Edits show inline: the old words struck through, your version after them. The .md file itself is never touched.</p>
+    <p>Select any passage and press C to leave a comment or E to suggest an edit. Comments sit in the margin beside their highlight. Edits show inline: the old words struck through, your version after them. Reviewing never touches the .md file.</p>
     <p class="keys"><kbd>C</kbd> Comment <kbd>E</kbd> Suggest edit <kbd>Esc</kbd> Cancel</p>
   </section>
 
