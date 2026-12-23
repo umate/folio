@@ -36,6 +36,7 @@ test:
 # Reel), and the umate account in gh, used for the upload without switching the active gh account.
 release:
 	@test -n "$(VERSION)" -a -n "$(DEVELOPMENT_TEAM)" || { echo "usage: DEVELOPMENT_TEAM=<team> make release VERSION=1.0"; exit 1; }
+	rm -rf "$(BUILT)" # macOS won't let Xcode write into the last release's notarized app
 	xcodegen generate --quiet --spec macos/project.yml
 	xcodebuild -project macos/Folio.xcodeproj -scheme Folio -configuration Release -derivedDataPath build -quiet \
 		CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
