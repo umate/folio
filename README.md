@@ -55,7 +55,8 @@ make run                      # build and open docs/samples/field-notes.md witho
 make run FILE=path/to/doc.md  # or any file
 make test                     # unit, snapshot and review-flow tests; snapshots land in /tmp/folio-snapshots
 make install                  # copy to ~/Applications and register it for .md files
-make release VERSION=1.0      # signed, notarized zip on GitHub Releases (see Makefile for setup)
+make release VERSION=1.3      # signed, notarized Folio.dmg + Sparkle zip on GitHub Releases (see AGENTS.md; needs uv)
+make dmg                      # preview the installer DMG from the last build (art: macos/dmg/background.html)
 make site                     # deploy the landing page in website/ to Cloudflare
 ```
 

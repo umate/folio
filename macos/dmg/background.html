@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Source for background.png / background@2x.png (660x400). Re-render with `make dmg-background`.
+     Finder draws the icons on top: Folio.app at (170, 189), Applications at (490, 189), 128pt, labels below. -->
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Newsreader; src: url("../Folio/Fonts/Newsreader.ttf"); }
+  @font-face { font-family: Newsreader; font-style: italic; src: url("../Folio/Fonts/Newsreader-Italic.ttf"); }
+  html, body { margin: 0; width: 660px; height: 400px; overflow: hidden; }
+  body { background: #FFFFFF; color: #1C1B19; font-family: Newsreader, Georgia, serif; position: relative; }
+  h1 { position: absolute; top: 34px; width: 100%; margin: 0; text-align: center; font-weight: 400; font-size: 30px; letter-spacing: -0.01em; }
+  h1 em { color: #B4442C; }
+  /* The arrow is the site's reading rail turned sideways: faint dashes, then ink, then the accent. */
+  .arrow { position: absolute; left: 262px; top: 189px; display: flex; align-items: center; gap: 7px; transform: translateY(-50%); }
+  .arrow i { display: block; width: 12px; height: 1.5px; background: #DCD9D2; }
+  .arrow i.ink { background: #1C1B19; }
+  .arrow b { display: block; width: 28px; height: 2px; background: #B4442C; position: relative; }
+  .arrow b::after { content: ""; position: absolute; right: -1px; top: -5px; width: 10px; height: 10px; border-top: 2px solid #B4442C; border-right: 2px solid #B4442C; transform: rotate(45deg); box-sizing: border-box; }
+</style>
+<h1>Drag Folio into <em>Applications</em></h1>
+<div class="arrow"><i></i><i></i><i></i><i class="ink"></i><i class="ink"></i><b></b></div>

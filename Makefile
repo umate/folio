@@ -45,12 +45,15 @@ release:
 		codesign -f -s "Developer ID Application" -o runtime --timestamp --preserve-metadata=entitlements "$(BUILT)/Contents/Frameworks/Sparkle.framework/Versions/B/$$p" || exit 1; done
 	codesign -f -s "Developer ID Application" -o runtime --timestamp "$(BUILT)/Contents/Frameworks/Sparkle.framework"
 	codesign -f -s "Developer ID Application" -o runtime --timestamp --preserve-metadata=entitlements "$(BUILT)"
-	rm -f build/Folio-$(VERSION).zip
-	ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip
-	xcrun notarytool submit build/Folio-$(VERSION).zip --keychain-profile reel-notary --wait
-	xcrun stapler staple "$(BUILT)" # fails unless Apple accepted the upload
-	rm build/Folio-$(VERSION).zip && ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip # re-zip with the ticket
-	GH_TOKEN=$$(gh auth token --user umate) gh release create v$(VERSION) build/Folio-$(VERSION).zip --repo umate/folio --title "Folio $(VERSION)" --generate-notes
+	# One notarization: Apple's ticket for the disk image covers the app inside, so both get stapled.
+	$(MAKE) dmg
+	codesign -f -s "Developer ID Application" --timestamp build/Folio.dmg
+	xcrun notarytool submit build/Folio.dmg --keychain-profile reel-notary --wait
+	xcrun stapler staple build/Folio.dmg # fails unless Apple accepted the upload
+	xcrun stapler staple "$(BUILT)"
+	# The website links to Folio.dmg; Sparkle updates installed apps from the zip.
+	rm -f build/Folio-$(VERSION).zip && ditto -c -k --keepParent "$(BUILT)" build/Folio-$(VERSION).zip
+	GH_TOKEN=$$(gh auth token --user umate) gh release create v$(VERSION) build/Folio.dmg build/Folio-$(VERSION).zip --repo umate/folio --title "Folio $(VERSION)" --generate-notes
 	# Sparkle feed: point installed apps at this zip, signed with the EdDSA key in the login Keychain.
 	rm -rf build/updates && mkdir -p build/updates && cp build/Folio-$(VERSION).zip build/updates/
 	build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast build/updates --download-url-prefix https://github.com/umate/folio/releases/download/v$(VERSION)/
@@ -58,7 +61,18 @@ release:
 	git add website/appcast.xml && git commit -m "appcast: Folio $(VERSION)" && git push origin main
 	$(MAKE) install-built
 
-.PHONY: build install install-built run test release site
+# Wraps the last build in the installer window (macos/dmg/settings.py). Needs uv. `make release` signs and notarizes it.
+dmg:
+	rm -f build/Folio.dmg
+	uvx dmgbuild@2.0.0 -s macos/dmg/settings.py Folio build/Folio.dmg
+
+# Re-renders the installer window background from macos/dmg/background.html, at 1x and 2x.
+CHROME = /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+dmg-background:
+	cd macos/dmg && for s in 1 2; do "$(CHROME)" --headless --disable-gpu --hide-scrollbars --window-size=660,400 \
+		--force-device-scale-factor=$$s --screenshot="$$PWD/background$$([ $$s = 2 ] && echo @2x).png" "file://$$PWD/background.html" || exit 1; done
+
+.PHONY: build install install-built run test release dmg dmg-background site
 
 # Landing page: static files in website/, served by Cloudflare Workers (wrangler.jsonc). Pushes to main deploy it
 # once the Worker is connected to the repo in the Cloudflare dashboard; this deploys by hand. First run asks you to log in.
