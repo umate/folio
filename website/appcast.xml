@@ -3,12 +3,12 @@
     <channel>
         <title>Folio</title>
         <item>
-            <title>1.2</title>
-            <pubDate>Tue, 22 Dec 2026 13:54:22 -0800</pubDate>
-            <sparkle:version>1.2</sparkle:version>
-            <sparkle:shortVersionString>1.2</sparkle:shortVersionString>
+            <title>1.3</title>
+            <pubDate>Wed, 23 Dec 2026 13:24:02 -0800</pubDate>
+            <sparkle:version>1.3</sparkle:version>
+            <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/umate/folio/releases/download/v1.2/Folio-1.2.zip" length="9653499" type="application/octet-stream" sparkle:edSignature="Lw0Vzdv+XNEbstkFm0ya2jOUAN/fUysW/RScpIJvtezTafdSkUrR4efWgt9yvkyrxgagU0S1gTveAYYR6JAnDA=="/>
+            <enclosure url="https://github.com/umate/folio/releases/download/v1.3/Folio-1.3.zip" length="9653499" type="application/octet-stream" sparkle:edSignature="Z7jP1inlp0YRggOcZ3lN0BTrqrg69aqstgiwJcdu2FvFMB682t44w0cOg5jQyTFgu5zkNNkCsHrFF0lIrv4gDw=="/>
         </item>
     </channel>
 </rss>
